@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import KeyRebinder
 
@@ -39,8 +40,51 @@ final class FakeCommandRunner: CommandRunner, @unchecked Sendable {
         KarabinerCLI(runner: runner, cliURL: cli, fileExists: fileExists)
     }
 
-    @Test func defaultCLIPath() {
-        #expect(KarabinerCLI.defaultCLIURL.path == "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli")
+    @Test func theCLIIsLookedForInsideTheAppFirst() {
+        #expect(KarabinerCLI.cliLocations.map(\.path) == [
+            "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli",
+            "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli",
+        ])
+    }
+
+    @Test func theCLIInsideTheAppWins() async throws {
+        let inApp = URL(fileURLWithPath: "/fake/app/karabiner_cli"), older = URL(fileURLWithPath: "/fake/bin/karabiner_cli")
+        let runner = FakeCommandRunner(stdout: "17.0.0\n")
+        let karabiner = KarabinerCLI(runner: runner, cliURLs: [inApp, older], fileExists: { _ in true })
+        #expect(try await karabiner.version() == "17.0.0")
+        #expect(runner.calls.map(\.executable) == [inApp])
+    }
+
+    /// Karabiner-Elements before 17.0 kept the CLI in Application Support only.
+    @Test func anOlderKarabinerIsStillFound() async throws {
+        let inApp = URL(fileURLWithPath: "/fake/app/karabiner_cli"), older = URL(fileURLWithPath: "/fake/bin/karabiner_cli")
+        let runner = FakeCommandRunner(stdout: "16.3.0\n")
+        let karabiner = KarabinerCLI(runner: runner, cliURLs: [inApp, older], fileExists: { $0 == older })
+        #expect(try await karabiner.version() == "16.3.0")
+        #expect(runner.calls.map(\.executable) == [older])
+    }
+
+    /// Updating Karabiner-Elements while sTools runs moves the CLI; the next call finds it in its new place.
+    @Test func eachCallLooksAgain() async throws {
+        let inApp = URL(fileURLWithPath: "/fake/app/karabiner_cli"), older = URL(fileURLWithPath: "/fake/bin/karabiner_cli")
+        let updated = Mutex(false)
+        let runner = FakeCommandRunner(stdout: "16.3.0\n")
+        let karabiner = KarabinerCLI(runner: runner, cliURLs: [inApp, older], fileExists: { url in
+            updated.withLock { $0 } ? url == inApp : url == older
+        })
+        _ = try await karabiner.version()
+        updated.withLock { $0 = true }
+        _ = try await karabiner.version()
+        #expect(runner.calls.map(\.executable) == [older, inApp])
+    }
+
+    /// With no CLI anywhere the call runs the newest place and fails there, as a missing command does.
+    @Test func noCLIAnywhereTriesTheNewestPlace() async throws {
+        let inApp = URL(fileURLWithPath: "/fake/app/karabiner_cli"), older = URL(fileURLWithPath: "/fake/bin/karabiner_cli")
+        let runner = FakeCommandRunner(.failure(CocoaError(.fileNoSuchFile)))
+        let karabiner = KarabinerCLI(runner: runner, cliURLs: [inApp, older], fileExists: { _ in false })
+        await #expect(throws: CocoaError.self) { try await karabiner.version() }
+        #expect(runner.calls.map(\.executable) == [inApp])
     }
 
     @Test func versionIsTrimmed() async throws {
