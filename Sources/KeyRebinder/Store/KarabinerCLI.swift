@@ -36,22 +36,41 @@ public enum KarabinerLintResult: Equatable, Sendable {
 
 /// Wraps the `karabiner_cli` commands sTools uses.
 public struct KarabinerCLI: Sendable {
-    public static let defaultCLIURL = URL(
-        fileURLWithPath: "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
-    )
+    /// Where Karabiner-Elements keeps `karabiner_cli`, newest first: inside the app since 17.0, in Application
+    /// Support before that.
+    public static let cliLocations = [
+        URL(fileURLWithPath: "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"),
+        URL(fileURLWithPath: "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"),
+    ]
 
     private let runner: any CommandRunner
-    private let cliURL: URL
+    private let cliURLs: [URL]
     private let fileExists: @Sendable (URL) -> Bool
 
-    public init(runner: any CommandRunner, cliURL: URL = KarabinerCLI.defaultCLIURL) {
-        self.init(runner: runner, cliURL: cliURL, fileExists: { FileManager.default.fileExists(atPath: $0.path) })
+    /// Runs the CLI from the first of `cliURLs` that exists.
+    public init(runner: any CommandRunner, cliURLs: [URL] = KarabinerCLI.cliLocations) {
+        self.init(runner: runner, cliURLs: cliURLs, fileExists: { FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    public init(runner: any CommandRunner, cliURL: URL) {
+        self.init(runner: runner, cliURLs: [cliURL])
     }
 
     init(runner: any CommandRunner, cliURL: URL, fileExists: @escaping @Sendable (URL) -> Bool) {
+        self.init(runner: runner, cliURLs: [cliURL], fileExists: fileExists)
+    }
+
+    init(runner: any CommandRunner, cliURLs: [URL], fileExists: @escaping @Sendable (URL) -> Bool) {
+        precondition(!cliURLs.isEmpty, "KarabinerCLI needs at least one place to look for karabiner_cli")
         self.runner = runner
-        self.cliURL = cliURL
+        self.cliURLs = cliURLs
         self.fileExists = fileExists
+    }
+
+    /// The first of `cliURLs` that exists, looked up on every call so an update of Karabiner-Elements that moves
+    /// the CLI is followed while sTools runs. When none exists it's the newest place, and the call fails there.
+    private var cliURL: URL {
+        cliURLs.first(where: fileExists) ?? cliURLs[0]
     }
 
     /// The version text `--version` prints, e.g. "16.3.0".
