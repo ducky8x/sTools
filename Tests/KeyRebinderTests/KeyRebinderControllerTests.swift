@@ -81,7 +81,7 @@ private struct Harness {
         let settings = SettingsStore(directory: directory.appending(path: "settings", directoryHint: .isDirectory))
         let services = ToolServices(
             settings: settings,
-            displays: DisplayDirectory(),
+            displays: DisplayDirectory(screenProvider: { [] }),
             minecraft: MinecraftLocator(source: StaticMinecraftWindowSource()),
             permissions: PermissionCenter(prober: AlwaysGranted(accessibility: accessibility)))
         controller = KeyRebinderController(
@@ -106,6 +106,87 @@ private struct Harness {
 
 @Suite("Key Rebinder controller", .serialized) @MainActor
 struct KeyRebinderControllerTests {
+    @Test func layerEditorKeepsSelectionAndLeavesInputAndProfilesAlone() async throws {
+        let harness = try Harness(config: nil, ready: false)
+        defer { harness.remove() }
+        let controller = harness.controller
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        controller.selectedKey = .key("x")
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        let key = KarabinerEvent.key("e")
+        editor.select(key)
+        editor.layer.mode = .menus
+        editor.setOutput(.key("b"))
+        editor.layer.modifier = .shift
+        #expect(editor.selectedKey == key)
+        #expect(editor.description(of: key) == "E. Output: B. Inherited from Menus & inventory ▸ Normal. Draft, not active.")
+        #expect(editor.cap(for: key) == KeyCapState(output: "B", isInherited: true, isSelected: true))
+        editor.setOutput(key)
+        #expect(editor.description(of: key).contains("Original key in Menus & inventory ▸ Shift"))
+        #expect(editor.cap(for: key) == KeyCapState(output: "E", isSelected: true))
+        editor.setOutput(nil)
+        #expect(editor.cap(for: key).isInherited)
+        editor.layer.mode = .game
+        #expect(editor.selectedKey == key)
+        #expect(editor.cap(for: key) == KeyCapState(isSelected: true))
+        for name in ["a", "tab", "spacebar", "left_shift", "return_or_enter"] {
+            let press = KeyPress.down(.key(name), isRepeat: false)
+            #expect(!controller.handle(press, commandHeld: false, isBusy: false))
+        }
+        controller.closeLayerEditor()
+        #expect(controller.layerEditor == nil)
+        #expect(controller.selectedKey == .key("x"))
+        #expect(harness.runner.calls.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: harness.configURL.path))
+        #expect(controller.handle(.down(.key("a"), isRepeat: false), commandHeld: false, isBusy: false))
+    }
+
+    @Test func layerEditorReloadsTheImportedDraftAndResetKeepsMappings() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let controller = harness.controller
+        let store = controller.services.settings
+        controller.chooseLayout(shape: .iso, formFactor: .fullSize)
+        controller.openLayerEditor()
+        let first = try #require(controller.layerEditor)
+        await store.flush()
+        #expect(store.storedVersion(LayerKeybindDraft.self) == nil)
+        let original = try Data(contentsOf: store.directory.appending(path: "keyRebinder.json"))
+        first.select(.key("a"))
+        first.setOutput(.key("b"))
+        first.layer.modifier = .option
+        first.setOutput(.key("a"))
+        controller.closeLayerEditor()
+        let backup = SettingsBackup(directory: store.directory, store: store)
+        let url = harness.directory.appending(path: "saved.stools-settings")
+        let summary = try await backup.export(to: url)
+        #expect(summary.documentNames.contains(LayerKeybindDraft.name))
+        let saved = SettingsStore(directory: store.directory).load(LayerKeybindDraft.self)
+        #expect(saved.resolve(.key("a"), in: .init()).key == .key("b"))
+        #expect(saved.resolve(.key("a"), in: first.layer).source == first.layer)
+        #expect(try Data(contentsOf: store.directory.appending(path: "keyRebinder.json")) == original)
+        controller.openLayerEditor()
+        let second = try #require(controller.layerEditor)
+        second.select(.key("a"))
+        second.setOutput(.key("z"))
+        controller.closeLayerEditor()
+        _ = try await backup.importSettings(from: url, knownVersions: [LayerKeybindDraft.name: LayerKeybindDraft.version])
+        controller.openLayerEditor()
+        let third = try #require(controller.layerEditor)
+        #expect(third.cap(for: .key("a")).output == "B")
+        third.select(.key("w"))
+        third.setOutput(.key("e"))
+        controller.closeLayerEditor()
+        controller.resetToDefault()
+        await store.flush()
+        let reset = SettingsStore(directory: store.directory).load(LayerKeybindDraft.self)
+        #expect(reset.resolve(.key("a"), in: .init()).key == .key("b"))
+        #expect(reset.resolve(.key("w"), in: .init()).key == .key("e"))
+        #expect(try String(contentsOf: harness.configURL, encoding: .utf8) == twoProfiles)
+        #expect(harness.runner.calls.isEmpty)
+    }
+
     @Test func refreshLoadsStatusProfilesAndDevices() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -183,6 +264,10 @@ struct KeyRebinderControllerTests {
 
         await controller.setRebind(.key("caps_lock"), to: .key("escape"))
         let pending = try #require(controller.pendingEdit)
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        controller.openLayerEditor()
+        #expect(controller.layerEditor == nil)
+        #expect(controller.pendingEdit?.id == pending.id)
         #expect(RebindEditor.rebinds(in: pending.preview.root, profile: "Default profile").map(\.from).contains(.key("q")))
         #expect(RebindEditor.rebinds(in: try harness.onDisk(), profile: "Default profile").map(\.from).contains(.key("caps_lock")) == false)
 

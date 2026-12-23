@@ -1,0 +1,122 @@
+import STDesign
+import SwiftUI
+
+struct LayerKeybindPane: View {
+    @Bindable var editor: LayerKeybindEditor
+    let close: () -> Void
+    @Environment(\.stTheme) private var theme
+    @State private var boardWidth: CGFloat = 0
+    @State private var showsPicker = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Layer keybinds").stStyle(.sectionTitle).foregroundStyle(STColor.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Done", action: close).buttonStyle(STButtonStyle(.secondary))
+                        .accessibilityLabel("Close layer keybinds")
+                }
+                Text("Draft · Not active").stStyle(.label).foregroundStyle(theme.accent)
+                Text("Select a key to preview its output. Changes save automatically and don\u{2019}t affect typing.")
+                    .stStyle(.body).foregroundStyle(theme.inkSecondary)
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            VStack(spacing: 0) {
+                STChoiceRow("Mode") {
+                    STSegmented(selection: $editor.layer.mode, options: KeybindLayer.Mode.allCases.map {
+                        STSegmentedOption($0, $0.title)
+                    })
+                }
+                STChoiceRow("Held modifier", showsRule: false) {
+                    STSegmented(selection: $editor.layer.modifier, options: KeybindLayer.Modifier.allCases.map {
+                        STSegmentedOption($0, $0.title)
+                    })
+                }
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            STPlate {
+                VStack(alignment: .leading, spacing: 10) {
+                    board
+                    Text(legend)
+                        .stStyle(.caption).foregroundStyle(theme.inkSecondary)
+                    Text("Single keyboard keys only. No modifiers or mouse buttons.")
+                        .stStyle(.caption).foregroundStyle(theme.inkSecondary)
+                }
+                .padding(16)
+            }
+            if let key = editor.selectedKey {
+                inspector(for: key).frame(maxWidth: 640, alignment: .leading)
+            }
+        }
+    }
+
+    private var geometry: BoardGeometry { BoardGeometry(keyboardOnly: editor.keyboard, width: boardWidth) }
+    private var scrolls: Bool { geometry.size.width > boardWidth + 0.5 }
+
+    private var legend: String {
+        let colors = editor.layer.modifier == .normal ? "Gold shows outputs set here."
+            : "Gold shows outputs set here. Gray shows outputs inherited from Normal."
+        return scrolls ? "Scroll sideways for more keys. " + colors : colors
+    }
+
+    private var board: some View {
+        ScrollView(.horizontal) {
+            KeyboardBoard(layout: editor.keyboard, geometry: geometry, state: editor.cap,
+                          arcTarget: { _ in nil }, describe: { editor.description(of: $0.event) },
+                          onSelect: editor.select)
+                .padding(.bottom, scrolls ? 12 : 0)
+        }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .scrollIndicators(scrolls ? .visible : .hidden)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: geometry.size.height + (scrolls ? 12 : 0))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boardWidth = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Keyboard, editing \(editor.layer.title)")
+    }
+
+    private func inspector(for key: KarabinerEvent) -> some View {
+        let output = editor.output(for: key)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("\(KeyNames.name(for: key)) → \(KeyNames.name(for: output.key))")
+                .stStyle(.sectionTitle).foregroundStyle(STColor.ink)
+                .accessibilityLabel(editor.description(of: key))
+            if LayerKeybindDraft.supports(key) {
+                Text(editor.source(for: key)).stStyle(.body).foregroundStyle(theme.inkSecondary)
+                    .accessibilityHidden(true)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { actions(for: key) }.fixedSize()
+                    VStack(alignment: .leading, spacing: 10) { actions(for: key) }
+                }
+            } else {
+                Text("This key can\u{2019}t be edited.").stStyle(.body).foregroundStyle(theme.inkSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(STColor.surface, in: shape)
+        .overlay { shape.strokeBorder(STColor.rule, lineWidth: 1) }
+    }
+
+    @ViewBuilder private func actions(for key: KarabinerEvent) -> some View {
+        Button("Choose\u{2026}") { showsPicker = true }
+            .buttonStyle(STButtonStyle(.secondary))
+            .accessibilityLabel("Choose output for \(KeyNames.name(for: key))")
+            .popover(isPresented: $showsPicker) {
+                KeyPicker(includes: LayerKeybindDraft.supports) { output in
+                    editor.setOutput(output)
+                    showsPicker = false
+                }
+                .stMotionRoot(theme)
+            }
+        Button("Original key") { editor.setOutput(key) }
+            .buttonStyle(STButtonStyle(.secondary))
+            .help("Use the original key even if Normal changes.")
+        Button(editor.layer.modifier == .normal ? "Clear" : "Inherit Normal") { editor.setOutput(nil) }
+            .buttonStyle(STButtonStyle(.quiet))
+            .disabled(editor.output(for: key).source != editor.layer)
+    }
+}

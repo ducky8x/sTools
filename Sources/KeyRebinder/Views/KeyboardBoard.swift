@@ -18,17 +18,21 @@ struct KeyboardBoard: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            let body = geometry.mouseBody
-            RoundedRectangle(cornerRadius: body.width * 0.45, style: .continuous)
-                .stroke(theme.stroke.opacity(0.5), lineWidth: 1)
-                .frame(width: body.width, height: body.height)
-                .offset(x: body.minX, y: body.minY)
-                .accessibilityHidden(true)
+            if geometry.includesMouse {
+                let body = geometry.mouseBody
+                RoundedRectangle(cornerRadius: body.width * 0.45, style: .continuous)
+                    .stroke(theme.stroke.opacity(0.5), lineWidth: 1)
+                    .frame(width: body.width, height: body.height)
+                    .offset(x: body.minX, y: body.minY)
+                    .accessibilityHidden(true)
+            }
             ForEach(layout.keys) { key in
                 cap(key, parts: geometry.rects(forKey: key))
             }
-            ForEach(MouseLayout.buttons) { button in
-                cap(button, parts: [geometry.rect(forButton: button)])
+            if geometry.includesMouse {
+                ForEach(MouseLayout.buttons) { button in
+                    cap(button, parts: [geometry.rect(forButton: button)])
+                }
             }
             arc
         }
@@ -37,16 +41,20 @@ struct KeyboardBoard: View {
 
     @ViewBuilder private func cap(_ key: KeyCap, parts: [CGRect]) -> some View {
         let bounds = parts.dropFirst().reduce(parts[0]) { $0.union($1) }
-        let face = KeyCapView(legend: key.legend, parts: parts, state: state(key.event), unit: geometry.unit)
+        let capState = state(key.event)
+        let face = KeyCapView(legend: key.legend, parts: parts, state: capState, unit: geometry.unit,
+                              showsCompactOutput: !geometry.includesMouse)
         Group {
             if let onSelect {
+                let label = describe(key)
                 Button { onSelect(key.event) } label: { face }
                     .buttonStyle(.plain)
                     .onHover { inside in
                         if inside { hovered = key.event } else if hovered == key.event { hovered = nil }
                     }
-                    .help(describe(key))
-                    .accessibilityLabel(describe(key))
+                    .help(label)
+                    .accessibilityLabel(label)
+                    .accessibilityAddTraits(capState.isSelected ? .isSelected : [])
             } else {
                 face.accessibilityHidden(true)
             }

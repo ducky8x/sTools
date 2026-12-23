@@ -39,12 +39,24 @@ public struct KeyRebinderView: View {
     public nonisolated static let keyPanelScrollID = "keyRebinder.keyPanel"
 
     public var body: some View {
+        if showsHotkeys, let editor = controller.layerEditor {
+            LayerKeybindPane(editor: editor, close: controller.closeLayerEditor)
+                .onDisappear {
+                    if controller.layerEditor === editor { controller.closeLayerEditor() }
+                }
+        } else {
+            profilePage
+        }
+    }
+
+    private var profilePage: some View {
         VStack(alignment: .leading, spacing: 20) {
             strips.frame(maxWidth: Self.columnWidth, alignment: .leading)
             if showsHotkeys, controller.layout != nil, controller.pendingEdit == nil {
-                Button(previewsLayout ? "Close Layout Preview" : "Preview an App Layout\u{2026}") { previewsLayout.toggle() }
-                    .buttonStyle(STButtonStyle(.secondary))
-                    .disabled(!previewsLayout && (controller.isBusy || controller.isTesting || controller.isCapturingOutput))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { editorButtons }.fixedSize()
+                    VStack(alignment: .leading, spacing: 10) { editorButtons }
+                }
             }
             if previewsLayout, controller.pendingEdit == nil, let layout = controller.layout {
                 FocusedLayoutPane(controller: controller, keyboard: layout, source: controller.currentProfile ?? "")
@@ -94,6 +106,17 @@ public struct KeyRebinderView: View {
             // A sheet is a window of its own, so it gets its own motion root.
             RuleEditorSheet(controller: controller, index: item.index).stMotionRoot(theme)
         }
+    }
+
+    @ViewBuilder private var editorButtons: some View {
+        if !previewsLayout {
+            Button("Edit Layer Keybinds", action: controller.openLayerEditor)
+                .buttonStyle(STButtonStyle(.secondary))
+                .disabled(!controller.canOpenLayerEditor)
+        }
+        Button(previewsLayout ? "Close Layout Preview" : "Preview an App Layout\u{2026}") { previewsLayout.toggle() }
+            .buttonStyle(STButtonStyle(.secondary))
+            .disabled(!previewsLayout && (controller.isBusy || controller.isTesting || controller.isCapturingOutput))
     }
 
     // MARK: Status
