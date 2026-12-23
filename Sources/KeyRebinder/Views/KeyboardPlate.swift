@@ -8,21 +8,35 @@ struct KeyboardPlate: View {
     /// Whether the plate shows sTools hotkeys: rings on their keys, their findings' red dots, their names in the
     /// keys' descriptions and the tester's line, and the hotkeys no key here sends. False in the Prologue's trial.
     var showsHotkeys = true
+    var preview: FocusedPreview?
 
     @Environment(\.stTheme) private var theme
     @State private var availableWidth: CGFloat = 0
+    @State private var previewKey: KarabinerEvent?
 
     var body: some View {
         STPlate {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center) {
-                    ScopeMenu(controller: controller)
-                    Spacer()
-                    Text("Test keys").stStyle(.label).foregroundStyle(theme.inkSecondary)
-                    STSwitch(isOn: $controller.isTesting, label: "Test keys")
+                if let preview {
+                    Text("Preview from \(preview.source)").stStyle(.sectionTitle).foregroundStyle(STColor.ink)
+                } else {
+                    HStack(alignment: .center) {
+                        ScopeMenu(controller: controller)
+                        Spacer()
+                        Text("Test keys").stStyle(.label).foregroundStyle(theme.inkSecondary)
+                        STSwitch(isOn: $controller.isTesting, label: "Test keys")
+                    }
                 }
                 board
-                footer
+                if let preview {
+                    Text("Gold shows proposed outputs for all devices. Held modifiers carry through, including in shortcuts.")
+                        .stStyle(.caption).foregroundStyle(theme.inkSecondary)
+                    if let previewKey {
+                        Text(preview.description(of: previewKey)).stStyle(.body).foregroundStyle(STColor.ink)
+                    }
+                } else {
+                    footer
+                }
             }
             .padding(16)
         }
@@ -45,7 +59,10 @@ struct KeyboardPlate: View {
             state: state(for:),
             arcTarget: { controller.settings.showsHoverArcs ? arcTarget(for: $0) : nil },
             describe: describe(_:),
-            onSelect: { key in controller.selectedKey = controller.selectedKey == key ? nil : key })
+            onSelect: { key in
+                if preview != nil { previewKey = previewKey == key ? nil : key }
+                else { controller.selectedKey = controller.selectedKey == key ? nil : key }
+            })
         let scrolling = isScrolling(geometry)
         // A scroll view takes the width it's offered whatever its content's size, so measuring it gives the
         // room actually available.
@@ -123,7 +140,12 @@ struct KeyboardPlate: View {
     // MARK: Per-key state
 
     private func state(for event: KarabinerEvent) -> KeyCapState {
-        Self.capState(for: event, controller: controller, layout: layout, showsHotkeys: showsHotkeys)
+        if let preview {
+            var state = preview.cap(event, keyboard: layout)
+            state.isSelected = event == previewKey
+            return state
+        }
+        return Self.capState(for: event, controller: controller, layout: layout, showsHotkeys: showsHotkeys)
     }
 
     /// What `event`'s cap shows. Its hotkey ring, and the red dot of a hotkey finding, only when `showsHotkeys`.
@@ -153,12 +175,13 @@ struct KeyboardPlate: View {
     }
 
     private func arcTarget(for event: KarabinerEvent) -> KarabinerEvent? {
+        if let preview { return preview.outputs[event] }
         guard let binding = controller.binding(for: event), binding.isDrawable, let output = binding.output, output != event else { return nil }
         return output
     }
 
     private func describe(_ key: KeyCap) -> String {
-        Self.description(of: key.event, controller: controller, showsHotkeys: showsHotkeys)
+        preview?.description(of: key.event) ?? Self.description(of: key.event, controller: controller, showsHotkeys: showsHotkeys)
     }
 
     /// What the tooltip and VoiceOver say about a key: "Caps Lock. Sends F18. sTools hotkey F18: Crosshair." Its

@@ -8,6 +8,7 @@ public struct KeyRebinderView: View {
     private let showsHotkeys: Bool
     private let openHotkeys: (() -> Void)?
     @State private var ruleBeingEdited: RuleSheetItem?
+    @State private var previewsLayout = false
     @State private var monitor = KeyEventMonitor()
     @Environment(\.stTheme) private var theme
 
@@ -40,7 +41,14 @@ public struct KeyRebinderView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             strips.frame(maxWidth: Self.columnWidth, alignment: .leading)
-            if let layout = controller.layout {
+            if showsHotkeys, controller.layout != nil, controller.pendingEdit == nil {
+                Button(previewsLayout ? "Close Layout Preview" : "Preview an App Layout\u{2026}") { previewsLayout.toggle() }
+                    .buttonStyle(STButtonStyle(.secondary))
+                    .disabled(!previewsLayout && (controller.isBusy || controller.isTesting || controller.isCapturingOutput))
+            }
+            if previewsLayout, controller.pendingEdit == nil, let layout = controller.layout {
+                FocusedLayoutPane(controller: controller, keyboard: layout, source: controller.currentProfile ?? "")
+            } else if let layout = controller.layout {
                 KeyboardPlate(controller: controller, layout: layout, showsHotkeys: showsHotkeys)
                 VStack(alignment: .leading, spacing: 20) {
                     if let key = controller.selectedKey {
@@ -61,8 +69,10 @@ public struct KeyRebinderView: View {
             } else {
                 LayoutChooser(controller: controller).frame(maxWidth: Self.columnWidth, alignment: .leading)
             }
-            KeyRebinderSettingsSection(controller: controller, showsHotkeys: showsHotkeys)
-                .frame(maxWidth: Self.columnWidth, alignment: .leading)
+            if !previewsLayout {
+                KeyRebinderSettingsSection(controller: controller, showsHotkeys: showsHotkeys)
+                    .frame(maxWidth: Self.columnWidth, alignment: .leading)
+            }
         }
         .task { await controller.refresh() }
         .onAppear {
@@ -70,6 +80,7 @@ public struct KeyRebinderView: View {
             monitor.start(route)
         }
         .onDisappear {
+            previewsLayout = false
             monitor.stop()
             controller.stopWatching()
             controller.isTesting = false
@@ -148,6 +159,7 @@ public struct KeyRebinderView: View {
     }
 
     private func route(_ press: KeyPress, _ event: NSEvent) -> Bool {
+        guard !previewsLayout else { return false }
         let window = event.window
         let isBusy = window?.firstResponder is NSText || window?.sheetParent != nil || window?.isMainWindow == false
             || Self.leavesToKeyboardNavigation(press, keyboardNavigation: NSApp.isFullKeyboardAccessEnabled, controller: controller)
