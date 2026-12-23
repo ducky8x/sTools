@@ -253,7 +253,7 @@ struct KeyHotkeysBlock: View {
         let combo = draft.combo(on: keyCode)
         let center = controller.hotkeyCenter
         let problem = center.flatMap { draft.problem(on: keyCode, in: $0) }
-        let notes = center?.notes(for: combo) ?? []
+        let notes = center.map { $0.notes(for: combo, scope: existing?.scopeOverride ?? $0.scope) } ?? []
         let controls = Self.controls(for: draft, on: keyCode, controller: controller)
         return VStack(alignment: .leading, spacing: 10) {
             Text(combo.displayString)

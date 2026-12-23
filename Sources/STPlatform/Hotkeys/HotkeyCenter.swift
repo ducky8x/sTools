@@ -258,9 +258,7 @@ public final class HotkeyCenter {
     }
 
     /// Whether an in-scope `combo` steps aside while a key is recorded or the Key Rebinder listens. While someone
-    /// only types, just the ones that would take a
-    /// typed character or editing key (`interferesWithTyping`), so F-keys and ⌘ or ⌃ combinations keep working next
-    /// to a focused text field.
+    /// only types, just combinations that take a typed character or editing key (`interferesWithTyping`) step aside.
     private func stepsAside(_ combo: HotkeyCombo) -> Bool {
         guard !pauses.isEmpty else { return false }
         return pauses == [.typing] ? combo.interferesWithTyping : true
@@ -288,11 +286,12 @@ public final class HotkeyCenter {
     public func status(of id: UUID) -> HotkeyStatus? { statuses[id] }
 
     /// Everything the editors say about `combo`, in order: the advisor's cautions, the typing note, the
-    /// advisor's other notes, then the fn note. None of them blocks saving.
-    public func notes(for combo: HotkeyCombo) -> [HotkeyNote] {
+    /// advisor's other notes, then the fn note. Pass the draft's effective scope when it differs from the saved key's.
+    public func notes(for combo: HotkeyCombo, scope: HotkeyScope? = nil) -> [HotkeyNote] {
         let advice = advisor?.notes(for: combo) ?? []
         var notes = advice.filter { $0.tone == .caution }
-        if let typing = HotkeyWording.typingNote(for: combo, scope: settings.scope) {
+        let effectiveScope = scope ?? bindings.first { $0.combo == combo }?.scopeOverride ?? settings.scope
+        if let typing = HotkeyWording.typingNote(for: combo, scope: effectiveScope) {
             notes.append(HotkeyNote(tone: .note, text: typing))
         }
         notes += advice.filter { $0.tone == .note }
