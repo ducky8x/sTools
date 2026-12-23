@@ -74,16 +74,18 @@ private final class ScopeHarness {
     let processes = FakeProcesses()
     var events: [HotkeyEvent] = []
 
-    init(front pid: Int32? = sToolsPID, minecraft: [Int32] = [minecraftPID], scope: HotkeyScope = .sToolsAndMinecraft) {
+    init(front pid: Int32? = sToolsPID, minecraft: [Int32] = [minecraftPID], scope: HotkeyScope = .sToolsAndMinecraft,
+         saved: HotkeySettings? = nil) {
         store = SettingsStore(directory: directory, debounce: .milliseconds(1))
         store.registerHotkeysExactly()
-        store.save(HotkeySettings(isEnabled: true, scope: scope))
+        store.save(saved ?? HotkeySettings(isEnabled: true, scope: scope))
         frontmost = FakeFrontmostApp(pid)
         source = StaticMinecraftWindowSource(instances: minecraft.map(minecraftInstance(pid:)))
         locator = MinecraftLocator(source: source, coalescing: .zero)
         locator.start()
         var sink: (([HotkeyEvent]) -> Void)?
-        center = HotkeyCenter(store: store, registrar: registrar, toolStates: { [:] }, handler: { sink?($0) })
+        center = HotkeyCenter(store: store, registrar: registrar, toolStates: { [:] }, initialFrontApp: .other,
+                              handler: { sink?($0) })
         watcher = HotkeyFrontAppWatcher(center: center, frontmost: frontmost, minecraft: locator, ownProcessID: sToolsPID,
                                         isRunning: { [processes] in processes.running.contains($0) })
         sink = { [unowned self] in events.append(contentsOf: $0) }
@@ -109,6 +111,31 @@ private func eventually(timeout: Duration = .seconds(3), _ condition: @MainActor
 @Suite("Where hotkeys work")
 @MainActor
 struct HotkeyScopeTests {
+    @Test func savedScopesChooseWhichCombinationsTheRegistrarTakesInEachApp() throws {
+        let bindings = [HotkeyBinding(combo: cmd1, actions: [.toggle(.crosshair), .startTimer]),
+                        HotkeyBinding(combo: cmd3, actions: [.profile(.next)]),
+                        HotkeyBinding(combo: f13, actions: [.toggle(.nbbOverlay)]),
+                        HotkeyBinding(combo: HotkeyCombo(keyCode: 107, modifiers: []), actions: [.toggle(.windowBackdrop)])]
+        let scopes: [String?] = ["minecraftOnly", "everywhere", "sToolsAndMinecraft", nil]
+        let rawBindings = try zip(bindings, scopes).map { binding, scope in
+            var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(binding)) as? [String: Any])
+            object["scopeOverride"] = scope
+            return object
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["scope": "everywhere", "isEnabled": true, "bindings": rawBindings])
+        let saved = try JSONDecoder().decode(HotkeySettings.self, from: data)
+        let h = ScopeHarness(front: nil, minecraft: [minecraftPID, secondMinecraftPID], saved: saved)
+        let matrix: [(Int32?, [Int])] = [(nil, [1, 3]), (sToolsPID, [1, 2, 3]), (minecraftPID, [0, 1, 2, 3]),
+                                          (secondMinecraftPID, [0, 1, 2, 3]), (browserPID, [1, 3])]
+        for (pid, indexes) in matrix {
+            h.frontmost.bringToFront(pid)
+            let expected = Dictionary(uniqueKeysWithValues: indexes.map { (bindings[$0].id, bindings[$0].combo) })
+            #expect(h.registrar.active == expected, "Frontmost process: \(String(describing: pid))")
+        }
+        #expect(h.center.bindings.map(\.id) == bindings.map(\.id))
+        #expect(h.center.bindings.map(\.actions) == bindings.map(\.actions))
+    }
+
     // MARK: In sTools and Minecraft, the default
 
     @Test func underTheDefaultHotkeysAreRegisteredOnlyWithSToolsOrMinecraftInFront() {
@@ -134,7 +161,7 @@ struct HotkeyScopeTests {
     @Test func registrationFollowsEveryAppSwitch() {
         let h = ScopeHarness(front: browserPID, minecraft: [minecraftPID, secondMinecraftPID])
         h.center.add(combo: cmd3, actions: [.toggle(.crosshair)])
-        #expect(h.registrar.log == ["register ⌘3", "unregister ⌘3"], "tried once with macOS while another app is in front")
+        #expect(h.registrar.log.isEmpty, "not even probed while another app is in front")
 
         for (pid, registered) in [(minecraftPID, true), (browserPID, false), (sToolsPID, true), (nil, false),
                                   (secondMinecraftPID, true), (browserPID, false)] as [(Int32?, Bool)] {

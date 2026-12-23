@@ -8,11 +8,14 @@ public struct HotkeyBinding: Codable, Hashable, Identifiable, Sendable {
     /// profile action after the first (`uniquedWithOneProfile`). A binding with no actions is kept (the user may be
     /// mid-edit) but never registered.
     public var actions: [HotkeyAction]
+    /// Nil uses the app-wide default. One scope applies to every action on the key.
+    public var scopeOverride: HotkeyScope?
 
-    public init(id: UUID = UUID(), combo: HotkeyCombo, actions: [HotkeyAction]) {
+    public init(id: UUID = UUID(), combo: HotkeyCombo, actions: [HotkeyAction], scopeOverride: HotkeyScope? = nil) {
         self.id = id
         self.combo = combo
         self.actions = actions.uniquedWithOneProfile
+        self.scopeOverride = scopeOverride
     }
 
     /// The hotkey's one profile action, if it has one: the profile a press switches to, or Next profile.
@@ -20,7 +23,9 @@ public struct HotkeyBinding: Codable, Hashable, Identifiable, Sendable {
         actions.lazy.compactMap(\.profileAction).first
     }
 
-    private enum CodingKeys: String, CodingKey { case id, combo, actions }
+    func effectiveScope(default appDefault: HotkeyScope) -> HotkeyScope { scopeOverride ?? appDefault }
+
+    private enum CodingKeys: String, CodingKey { case id, combo, actions, scopeOverride }
 
     /// A bad `id` or `combo` throws, so the list skips the whole binding. Actions are lossy: names this build
     /// doesn't know (one a newer build added, say) are dropped, and the binding stays even when none is left.
@@ -29,7 +34,8 @@ public struct HotkeyBinding: Codable, Hashable, Identifiable, Sendable {
         let actions = try? container.decodeIfPresent([LossyElement<HotkeyAction>].self, forKey: .actions)
         self.init(id: try container.decode(UUID.self, forKey: .id),
                   combo: try container.decode(HotkeyCombo.self, forKey: .combo),
-                  actions: actions?.compactMap(\.value) ?? [])
+                  actions: actions?.compactMap(\.value) ?? [],
+                  scopeOverride: try? container.decodeIfPresent(HotkeyScope.self, forKey: .scopeOverride))
     }
 }
 
@@ -43,7 +49,7 @@ public struct HotkeySettings: SettingsDocument {
     /// 2 since the key sets: a version 1 file with no hotkeys at all, the list every earlier build started with, becomes
     /// ⌘1–⌘5 in sidebar order, once (`HotkeyListUpgrade`); a list with hotkeys in it is never moved. 3 since the sidebar
     /// order of revision 10: a version 2 file holding exactly the list build 449 moved ducky's keys to goes back to
-    /// ⌘1–⌘5, which is ducky's list (`HotkeyListUpgrade.undoingBuild449`).
+    /// ⌘1–⌘5, which is ducky's list (`HotkeyListUpgrade.undoingBuild449`). Binding scope is an optional v3 field.
     public static let version = 3
     /// A new install's (no `hotkeys.json` yet): ⌘1–⌘5, one per tool in sidebar order, with hotkeys on. They work only
     /// in sTools and Minecraft by default, so they take no other app's keys from the first launch.
@@ -64,7 +70,7 @@ public struct HotkeySettings: SettingsDocument {
         self.isEnabled = isEnabled
         self.bindings = bindings
         self.showsConfirmation = showsConfirmation
-        self.scope = scope
+        self.scope = HotkeyScope.appDefaults.contains(scope) ? scope : .sToolsAndMinecraft
     }
 
     /// Files from builds that paused hotkeys whenever sTools was in front also carry `pausesWhileSToolsIsActive`.

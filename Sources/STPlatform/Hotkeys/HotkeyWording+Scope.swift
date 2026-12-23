@@ -8,6 +8,8 @@ extension HotkeyWording {
     /// "Hotkeys work only in sTools until Accessibility is allowed · Key set: ⌘1–⌘5".
     public static func whereAndKeySet(scope: HotkeyScope, keySet: HotkeyKeySet?, accessibilityGranted: Bool) -> String {
         let place = switch scope {
+        case .minecraftOnly:
+            accessibilityGranted ? "only in Minecraft" : "nowhere until Accessibility is allowed"
         case .sToolsAndMinecraft:
             accessibilityGranted ? "in sTools and Minecraft" : "only in sTools until Accessibility is allowed"
         case .everywhere: "in every app"
@@ -22,7 +24,7 @@ extension HotkeyWording {
         switch scope {
         case .everywhere:
             return typingNote(for: combo)
-        case .sToolsAndMinecraft:
+        case .minecraftOnly, .sToolsAndMinecraft:
             guard combo.interferesWithTyping else { return nil }
             return "While hotkeys are on, Minecraft never gets \(combo.displayString), even in chat or the seed field."
         }

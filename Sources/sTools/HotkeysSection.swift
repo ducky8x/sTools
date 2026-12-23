@@ -133,7 +133,7 @@ struct HotkeysSection: View {
 
     /// Where hotkeys work, both choices in view.
     static var scopeOptions: [STSegmentedOption<HotkeyScope>] {
-        HotkeyScope.allCases.map { STSegmentedOption($0, $0.title) }
+        HotkeyScope.appDefaults.map { STSegmentedOption($0, $0.title) }
     }
 
     /// Every key set in view, in the order the arrow keys cycle through them, each read in words by VoiceOver. While
