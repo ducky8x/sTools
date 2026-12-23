@@ -62,9 +62,7 @@ struct FocusedRulePlan: Sendable {
                   (monitoring["frontmost_application"] ?? .bool(true)) == .bool(true) else {
                 throw Problem.monitoringUnavailable
             }
-            guard profiles.allSatisfy({ $0["selected"] == nil || $0["selected"]?.boolValue != nil }),
-                  profiles.filter({ $0["selected"] == true }).count <= 1,
-                  KarabinerConfig(root: root).selectedProfileName == destination else { throw Problem.ambiguous }
+            guard Self.selectedProfileName(in: root) == destination else { throw Problem.ambiguous }
             let layout = FocusedLayout(in: root, source: source)
             guard layout.rule(for: target, id: id) == rule else { throw Problem.changed }
             let other = rules.indices.filter { $0 != matches.first }.map { rules[$0] }
@@ -88,9 +86,16 @@ struct FocusedRulePlan: Sendable {
         }
     }
 
+    static func selectedProfileName(in root: JSONValue) -> String? {
+        let profiles = ConfigAccess.profiles(in: root)
+        guard profiles.allSatisfy({ $0["selected"] == nil || $0["selected"]?.boolValue != nil }),
+              profiles.filter({ $0["selected"] == true }).count <= 1 else { return nil }
+        return KarabinerConfig(root: root).selectedProfileName
+    }
+
     /// Simple runs before Complex; an incoming mapping can trigger our key even if its source differs.
     /// Only accept disjoint, fully understood pairs. Never move, flatten or try to out-prioritize another rule.
-    private static func checkPriority(_ layout: FocusedLayout, in profile: JSONValue, otherRules: [JSONValue]) throws {
+    static func checkPriority(_ layout: FocusedLayout, in profile: JSONValue, otherRules: [JSONValue]) throws {
         let protected = Set(layout.pairs.flatMap { [$0.from, $0.to] })
         func check(_ entry: JSONValue) throws {
             guard let pair = FocusedLayout.Pair(entry), !protected.contains(pair.from), !protected.contains(pair.to) else {
