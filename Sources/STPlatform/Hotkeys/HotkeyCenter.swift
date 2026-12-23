@@ -387,12 +387,14 @@ public final class HotkeyCenter {
     /// Replace, after `ownHotkeyReplaced(bySaving:editing:)`: the tool's own hotkey for `action` gets `combo` and keeps
     /// its id and sidebar place, and the hotkey `id` that was being saved as a second key (nil for a new one) is
     /// removed, in one change. Without another hotkey for `action` alone, `combo` becomes the tool's own: on the hotkey
-    /// `id`, or a new one. The surviving binding keeps its scope unless an edit explicitly changes it.
+    /// `id`, or a new one. The surviving binding keeps its override, or takes the removed binding's override if it
+    /// used the default. An explicit scope edit takes precedence over both.
     public func replaceOwnHotkey(for action: HotkeyAction, with combo: HotkeyCombo, removing id: UUID?, scope: HotkeyScopeEdit = .keep) {
         var bindings = settings.bindings
         if let index = bindings.firstIndex(where: { $0.actions == [action] && $0.id != id }) {
+            let editedOverride = bindings.first { $0.id == id }?.scopeOverride
             bindings[index].combo = combo
-            bindings[index].scopeOverride = scope.applied(to: bindings[index].scopeOverride)
+            bindings[index].scopeOverride = scope.applied(to: bindings[index].scopeOverride ?? editedOverride)
             bindings.removeAll { $0.id == id }
         } else if let id, let index = bindings.firstIndex(where: { $0.id == id }) {
             bindings[index].combo = combo

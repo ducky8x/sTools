@@ -455,7 +455,13 @@ struct HotkeyEditor: View {
                 Button("Replace", role: .destructive) { replace(replacement) }
                 Button("Cancel", role: .cancel) {}
             },
-            message: { replacement in Text(HotkeyWording.replaceOwnKeyWarning(replacement.own, with: replacement.combo)) })
+            message: { replacement in
+                let retained = replacement.own.scopeOverride ?? existing?.scopeOverride
+                let resulting = replacement.scope.applied(to: retained)
+                let warning = HotkeyWording.replaceOwnKeyWarning(replacement.own, with: replacement.combo)
+                Text(retained == nil && resulting == nil ? warning
+                     : warning + " Scope after replacement: \(resulting?.title ?? "Use app default").")
+            })
         // The profile row lists Karabiner's profiles as they are now, read without loading karabiner.json.
         .task { await model.hotkeys.advisor?.refreshProfiles() }
     }

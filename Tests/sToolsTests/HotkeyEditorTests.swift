@@ -86,6 +86,19 @@ struct HotkeyEditorTests {
         #expect(hotkeys.bindings == [HotkeyBinding(id: own.id, combo: f6, actions: [.startTimer], scopeOverride: .everywhere)])
     }
 
+    @Test func replacingAnInheritedKeyDoesNotDiscardTheDraftBindingsOverride() {
+        let own = HotkeyBinding(combo: f6, actions: [.startTimer])
+        let edited = HotkeyBinding(combo: f7, actions: [.toggle(.crosshair), .startTimer], scopeOverride: .minecraftOnly)
+        let registrar = FakeHotkeyRegistrar()
+        let harness = Harness(hotkeyRegistrar: registrar, hotkeys: HotkeySettings(isEnabled: true, bindings: [own, edited], scope: .everywhere))
+        let hotkeys = harness.model.hotkeys
+        hotkeys.setFrontApp(.other)
+        #expect(HotkeyEditor.save(f7, actions: [.startTimer], existing: edited, in: hotkeys) == .asksToReplace(own))
+        HotkeyEditor.replace(own, with: f7, editing: edited, in: hotkeys)
+        #expect(hotkeys.bindings == [HotkeyBinding(id: own.id, combo: f7, actions: [.startTimer], scopeOverride: .minecraftOnly)])
+        #expect(registrar.registered.isEmpty, "replacing a key must not widen a scoped shortcut to the browser")
+    }
+
     @Test func theScopeChoicesAndMultiActionSummaryHaveSpokenLabels() {
         #expect(HotkeyEditor.scopeLabel == "Where this hotkey works")
         #expect(HotkeyEditor.scopeOptions.map(\.value) == [nil, .minecraftOnly, .sToolsAndMinecraft, .everywhere])

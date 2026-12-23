@@ -550,12 +550,14 @@ struct KeyRebinderHotkeyTests {
         // Editing a hotkey on this key into a tool's action alone asks too, and Replace removes it.
         let mixed = try #require(controller.saveHotkey(
             on: .key("caps_lock"), editing: nil, modifiers: .shift, actions: [.toggle(.crosshair), .startTimer]))
+        center.update(mixed, scope: .set(.minecraftOnly))
         #expect(controller.ownHotkeyReplaced(bySaving: [.toggle(.nbbOverlay)], editing: mixed)?.id == nbbKey)
         #expect(controller.saveHotkey(on: .key("caps_lock"), editing: mixed, modifiers: .shift, actions: [.toggle(.nbbOverlay)]) == nil)
         #expect(controller.saveHotkey(on: .key("caps_lock"), editing: mixed, modifiers: .shift, actions: [.toggle(.nbbOverlay)],
                                       replacingOwnHotkey: true) == nbbKey)
         #expect(center.bindings.map(\.id) == [crosshairKey, nbbKey])
         #expect(center.bindings.last?.combo == HotkeyFixtures.combo("f13", .shift))
+        #expect(center.bindings.last?.scopeOverride == .minecraftOnly)
 
         // The tool's own key, edited on its key, needs no question.
         #expect(controller.ownHotkeyReplaced(bySaving: [.toggle(.crosshair)], editing: crosshairKey) == nil)
