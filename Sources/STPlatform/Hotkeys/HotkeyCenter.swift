@@ -304,22 +304,29 @@ public final class HotkeyCenter {
     /// the end (`HotkeyKeySet.ordered`). A problem shows up in `statuses`. Editors ask before adding a second key for a
     /// tool's action alone (`ownHotkeyReplaced(bySaving:editing:)`).
     @discardableResult
-    public func add(combo: HotkeyCombo, actions: [HotkeyAction]) -> UUID {
-        let binding = HotkeyBinding(combo: combo, actions: actions)
+    public func add(combo: HotkeyCombo, actions: [HotkeyAction], scopeOverride: HotkeyScope? = nil) -> UUID {
+        let binding = HotkeyBinding(combo: combo, actions: actions, scopeOverride: scopeOverride)
         settings.bindings = HotkeyKeySet.ordered(settings.bindings + [binding])
         commit()
         return binding.id
     }
 
-    /// Changes a binding's combination and/or actions. Unknown ids are ignored. The list stays `HotkeyKeySet.ordered`:
+    /// Changes a binding's combination, actions or scope. Unknown ids are ignored. A scope-only edit keeps the list
+    /// exactly as it was. Key and action changes follow `HotkeyKeySet.ordered`:
     /// a binding that becomes a tool's own hotkey moves to the tool's sidebar place, and one that stops being one
     /// follows the own hotkeys, ahead of the bindings that were after it.
-    public func update(_ id: UUID, combo: HotkeyCombo? = nil, actions: [HotkeyAction]? = nil) {
+    public func update(_ id: UUID, combo: HotkeyCombo? = nil, actions: [HotkeyAction]? = nil, scope: HotkeyScopeEdit = .keep) {
         guard let index = settings.bindings.firstIndex(where: { $0.id == id }) else { return }
         var bindings = settings.bindings
+        let previous = bindings[index]
         if let combo { bindings[index].combo = combo }
-        if let actions { bindings[index].actions = actions.uniquedWithOneProfile }
-        settings.bindings = HotkeyKeySet.ordered(bindings)
+        if let actions = actions?.uniquedWithOneProfile, Set(actions) != Set(previous.actions) {
+            bindings[index].actions = actions
+        }
+        bindings[index].scopeOverride = scope.applied(to: previous.scopeOverride)
+        guard bindings[index] != previous else { return }
+        let keyOrActionsChanged = bindings[index].combo != previous.combo || bindings[index].actions != previous.actions
+        settings.bindings = keyOrActionsChanged ? HotkeyKeySet.ordered(bindings) : bindings
         commit()
     }
 
@@ -380,17 +387,19 @@ public final class HotkeyCenter {
     /// Replace, after `ownHotkeyReplaced(bySaving:editing:)`: the tool's own hotkey for `action` gets `combo` and keeps
     /// its id and sidebar place, and the hotkey `id` that was being saved as a second key (nil for a new one) is
     /// removed, in one change. Without another hotkey for `action` alone, `combo` becomes the tool's own: on the hotkey
-    /// `id`, or a new one.
-    public func replaceOwnHotkey(for action: HotkeyAction, with combo: HotkeyCombo, removing id: UUID?) {
+    /// `id`, or a new one. The surviving binding keeps its scope unless an edit explicitly changes it.
+    public func replaceOwnHotkey(for action: HotkeyAction, with combo: HotkeyCombo, removing id: UUID?, scope: HotkeyScopeEdit = .keep) {
         var bindings = settings.bindings
         if let index = bindings.firstIndex(where: { $0.actions == [action] && $0.id != id }) {
             bindings[index].combo = combo
+            bindings[index].scopeOverride = scope.applied(to: bindings[index].scopeOverride)
             bindings.removeAll { $0.id == id }
         } else if let id, let index = bindings.firstIndex(where: { $0.id == id }) {
             bindings[index].combo = combo
             bindings[index].actions = [action]
+            bindings[index].scopeOverride = scope.applied(to: bindings[index].scopeOverride)
         } else {
-            bindings.append(HotkeyBinding(combo: combo, actions: [action]))
+            bindings.append(HotkeyBinding(combo: combo, actions: [action], scopeOverride: scope.applied(to: nil)))
         }
         settings.bindings = HotkeyKeySet.ordered(bindings)
         commit()

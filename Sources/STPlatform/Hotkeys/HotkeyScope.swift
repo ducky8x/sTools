@@ -31,6 +31,19 @@ public enum HotkeyScope: String, Codable, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// Distinguishes editing a key or its actions from explicitly setting (or clearing) the scope override.
+public enum HotkeyScopeEdit: Equatable, Sendable {
+    case keep
+    case set(HotkeyScope?)
+
+    public func applied(to current: HotkeyScope?) -> HotkeyScope? {
+        switch self {
+        case .keep: current
+        case .set(let override): override
+        }
+    }
+}
+
 /// The app in front, sorted the way Where hotkeys work needs it.
 public enum HotkeyFrontApp: Hashable, Sendable {
     case sTools

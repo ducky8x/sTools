@@ -33,7 +33,7 @@ struct HomeHotkeysGlanceTests {
         #expect(HotkeysSection.scopeNote(scope: .sToolsAndMinecraft, accessibilityGranted: true) == nil)
         #expect(HotkeysSection.scopeNote(scope: .everywhere, accessibilityGranted: false) == nil)
         #expect(HotkeysSection.scopeNote(scope: .sToolsAndMinecraft, accessibilityGranted: false)
-            == "Without Accessibility, hotkeys work only in sTools.")
+            == "Without Accessibility, the app default works only in sTools.")
 
         let harness = Harness(accessibility: .granted)
         #expect(harness.model.hotkeys.scope == .sToolsAndMinecraft)

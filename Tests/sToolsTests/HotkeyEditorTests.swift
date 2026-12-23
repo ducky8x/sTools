@@ -1,4 +1,7 @@
+import AppKit
+import STDesign
 import STPlatform
+import SwiftUI
 import Testing
 @testable import sTools
 
@@ -29,6 +32,100 @@ private final class EditorFixture {
 @MainActor
 @Suite("Hotkeys page editor")
 struct HotkeyEditorTests {
+    @Test func savingWithoutChangingTheKeyOrActionsKeepsTheStoredOrder() {
+        let multi = HotkeyBinding(combo: ctrlOptC, actions: [.toggle(.nbbOverlay), .toggle(.crosshair)], scopeOverride: .minecraftOnly)
+        let own = HotkeyBinding(combo: f6, actions: [.startTimer])
+        let stored = [multi, own]
+        let harness = Harness(hotkeys: HotkeySettings(isEnabled: true, bindings: stored))
+        let hotkeys = harness.model.hotkeys
+        #expect(HotkeyEditor.save(multi.combo, actions: Set(multi.actions), existing: multi, in: hotkeys) == .saved)
+        #expect(hotkeys.bindings == stored, "selecting a scope must not implicitly sort old bindings or their actions")
+    }
+
+    @Test func savingAndClearingScopeReconcilesTheKeyWithoutMovingTheBinding() throws {
+        let scoped = HotkeyBinding(combo: ctrlOptC, actions: [.startTimer, .toggle(.crosshair)], scopeOverride: .minecraftOnly)
+        let own = HotkeyBinding(combo: f6, actions: [.startStopRecording])
+        let registrar = FakeHotkeyRegistrar()
+        let harness = Harness(hotkeyRegistrar: registrar, hotkeys: HotkeySettings(isEnabled: true, bindings: [scoped, own]))
+        let center = harness.model.hotkeys
+        #expect(registrar.registered[scoped.id] == nil)
+        #expect(HotkeyEditor.save(scoped.combo, actions: Set(scoped.actions), existing: scoped,
+                                  scope: .set(.everywhere), in: center) == .saved)
+        var expected = scoped
+        expected.scopeOverride = .everywhere
+        #expect(center.bindings == [expected, own])
+        #expect(registrar.registered[scoped.id] == scoped.combo)
+
+        center.setFrontApp(.other)
+        try #require(registrar.registered[scoped.id] != nil)
+        #expect(HotkeyEditor.save(expected.combo, actions: Set(expected.actions), existing: expected,
+                                  scope: .set(nil), in: center) == .saved)
+        expected.scopeOverride = nil
+        #expect(center.bindings == [expected, own])
+        #expect(registrar.registered.isEmpty)
+    }
+
+    @Test func aNewBindingInheritsUnlessAnOverrideIsChosen() {
+        let harness = Harness()
+        let hotkeys = harness.model.hotkeys
+        #expect(HotkeyEditor.save(f6, actions: [.startTimer], existing: nil, in: hotkeys) == .saved)
+        #expect(HotkeyEditor.save(f7, actions: [.profile(.next)], existing: nil, scope: .set(.everywhere), in: hotkeys) == .saved)
+        #expect(hotkeys.bindings.map(\.scopeOverride) == [nil, .everywhere])
+    }
+
+    @Test func replacingAnOwnHotkeyKeepsItsScopeUnlessTheEditorChangesIt() throws {
+        let own = HotkeyBinding(combo: f6, actions: [.startTimer], scopeOverride: .minecraftOnly)
+        let harness = Harness(hotkeys: HotkeySettings(isEnabled: true, bindings: [own]))
+        let hotkeys = harness.model.hotkeys
+        #expect(HotkeyEditor.save(f7, actions: [.startTimer], existing: nil, in: hotkeys) == .asksToReplace(own))
+        HotkeyEditor.replace(own, with: f7, editing: nil, in: hotkeys)
+        let moved = try #require(hotkeys.bindings.first)
+        #expect(moved.id == own.id)
+        #expect(moved.scopeOverride == .minecraftOnly)
+        HotkeyEditor.replace(moved, with: f6, editing: nil, scope: .set(.everywhere), in: hotkeys)
+        #expect(hotkeys.bindings == [HotkeyBinding(id: own.id, combo: f6, actions: [.startTimer], scopeOverride: .everywhere)])
+    }
+
+    @Test func theScopeChoicesAndMultiActionSummaryHaveSpokenLabels() {
+        #expect(HotkeyEditor.scopeLabel == "Where this hotkey works")
+        #expect(HotkeyEditor.scopeOptions.map(\.value) == [nil, .minecraftOnly, .sToolsAndMinecraft, .everywhere])
+        #expect(HotkeyEditor.scopeOptions.map(\.accessibilityTitle) == ["Use app default", "Minecraft only", "In sTools and Minecraft", "Everywhere"])
+        let binding = HotkeyBinding(combo: f6, actions: [.toggle(.crosshair), .toggle(.nbbOverlay)], scopeOverride: .minecraftOnly)
+        #expect(HotkeyBindingRow.spokenDescription(for: binding, appDefault: .everywhere, problem: nil)
+            == "F6: Crosshair and NBB Overlay. Scope: Minecraft only.")
+        #expect(HotkeyBindingRow.scopeSummary(for: HotkeyBinding(combo: f7, actions: [.startTimer]), appDefault: .everywhere)
+            == "App default: Everywhere")
+    }
+
+    @Test(arguments: [680.0, 760.0]) func theScopePickerDrawsItsSelectionAtWindowWidth(_ width: CGFloat) throws {
+        _ = STFont.register()
+        let harness = Harness()
+        harness.model.theme.textScale = 1.25
+        // Sidebar, divider, page insets and the inline editor's indent in the actual window.
+        let editorWidth = width - 236 - 1 - 72 - 12
+        let window = NSWindow(contentRect: CGRect(x: -9000, y: -9000, width: width, height: 500),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        var images = Set<Data>()
+        for scope in HotkeyScope.allCases {
+            let binding = HotkeyBinding(combo: f6, actions: [.startTimer, .toggle(.crosshair)], scopeOverride: scope)
+            let host = NSHostingView(rootView: HotkeyEditor(model: harness.model, existing: binding, onDone: {})
+                .frame(width: editorWidth, alignment: .leading)
+                .environment(\.stTheme, harness.model.theme)
+                .environment(\.stSoundPlayer, STSoundPlayer.silent))
+            window.contentView?.addSubview(host)
+            host.frame = CGRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            #expect(host.frame.width == editorWidth)
+            #expect(distinctColors(in: bitmap) > 20)
+            images.insert(try #require(bitmap.representation(using: .png, properties: [:])))
+            host.removeFromSuperview()
+        }
+        #expect(!window.isVisible)
+        #expect(images.count == 3, "each explicit selection draws differently")
+    }
 
     /// Add Hotkey… for a tool's action alone, while the tool has its key: Save changes nothing and asks, and Replace
     /// gives the tool's key the new one, so the Hotkeys page still lists one Crosshair row, in Crosshair's place.

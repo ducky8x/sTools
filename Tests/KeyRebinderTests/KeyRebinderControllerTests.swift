@@ -491,6 +491,7 @@ struct KeyRebinderHotkeyTests {
         let saved = try #require(center.bindings.first { $0.id == id })
         #expect(saved.combo == HotkeyCombo(keyCode: 105, modifiers: [.option, .shift]))
         #expect(saved.actions == [.toggle(.crosshair), .toggle(.nbbOverlay), .startStopRecording], "in sidebar order")
+        #expect(saved.scopeOverride == nil)
     }
 
     @Test func editingKeepsTheIdAndDeletingRemovesTheHotkey() async throws {
@@ -499,11 +500,13 @@ struct KeyRebinderHotkeyTests {
         let center = try #require(harness.center)
         let controller = harness.controller
         let id = try #require(controller.saveHotkey(on: .key("caps_lock"), editing: nil, modifiers: [], actions: [.toggle(.crosshair)]))
+        center.update(id, scope: .set(.minecraftOnly))
         let edited = controller.saveHotkey(on: .key("caps_lock"), editing: id, modifiers: .control, actions: [.toggle(.windowBackdrop)])
         #expect(edited == id)
         #expect(center.bindings.map(\.id) == [id])
         #expect(center.bindings.first?.combo == HotkeyFixtures.combo("f13", .control))
         #expect(center.bindings.first?.actions == [.toggle(.windowBackdrop)])
+        #expect(center.bindings.first?.scopeOverride == .minecraftOnly)
         // Saving it unchanged isn't a duplicate of itself.
         #expect(controller.saveHotkey(on: .key("caps_lock"), editing: id, modifiers: .control, actions: [.toggle(.windowBackdrop)]) == id)
         controller.deleteHotkey(id)
@@ -532,7 +535,7 @@ struct KeyRebinderHotkeyTests {
         defer { harness.remove() }
         let center = try #require(harness.center)
         let controller = harness.controller
-        let crosshairKey = center.add(combo: HotkeyFixtures.combo("f6"), actions: [.toggle(.crosshair)])
+        let crosshairKey = center.add(combo: HotkeyFixtures.combo("f6"), actions: [.toggle(.crosshair)], scopeOverride: .everywhere)
         let nbbKey = center.add(combo: HotkeyFixtures.combo("f7"), actions: [.toggle(.nbbOverlay)])
 
         #expect(controller.ownHotkeyReplaced(bySaving: [.toggle(.crosshair)], editing: nil)?.id == crosshairKey)
@@ -542,6 +545,7 @@ struct KeyRebinderHotkeyTests {
                                       replacingOwnHotkey: true) == crosshairKey)
         #expect(center.bindings.map(\.id) == [crosshairKey, nbbKey])
         #expect(center.bindings.first?.combo == HotkeyFixtures.combo("f13"), "caps_lock sends F13")
+        #expect(center.bindings.first?.scopeOverride == .everywhere)
 
         // Editing a hotkey on this key into a tool's action alone asks too, and Replace removes it.
         let mixed = try #require(controller.saveHotkey(
