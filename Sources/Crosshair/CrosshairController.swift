@@ -200,9 +200,12 @@ public final class CrosshairController: ToolController {
         isRefreshing = true
         defer { isRefreshing = false }
         let minecraftInFront = services.minecraft.active?.isFrontmost == true
-        guard let display = targetDisplay(), !settings.visibleOnlyWhileMinecraftFocused || minecraftInFront else {
-            leaveTheMenus()
+        // Pointer mode belongs to Minecraft: restoring the arrow must not reveal a centered crosshair on the desktop.
+        let needsMinecraftFocus = settings.visibleOnlyWhileMinecraftFocused
+            || (settings.isPointerInMinecraftMenus && canBeThePointer)
+        guard let display = targetDisplay(), !needsMinecraftFocus || minecraftInFront else {
             hidePanel()
+            leaveTheMenus()
             return
         }
         let key = DrawnCrosshair(settings: settings, displayFrame: display.frame, scale: display.backingScale,
