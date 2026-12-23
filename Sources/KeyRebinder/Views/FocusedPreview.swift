@@ -32,6 +32,8 @@ struct FocusedPreview {
         } else if issues.isEmpty, let target, let root = controller.config?.root, let destination = controller.currentProfile {
             do {
                 _ = try FocusedRulePlan(in: root, target: target, source: source, destination: destination)
+            } catch FocusedRulePlan.Problem.monitoringUnavailable {
+                issues.append("Karabiner-Elements can\u{2019}t confirm which app is in front. Check its app monitoring settings.")
             } catch {
                 issues.append("A mapping in \(destination) may conflict, or sTools can\u{2019}t verify rule priority.")
             }

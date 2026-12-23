@@ -6,6 +6,21 @@ struct FocusedRulePlanTests {
     private let target = FocusedTarget.application(name: "Editor", bundleID: "org.example.Editor")
     private let foreign = TestConfig.rule("Unrelated", TestConfig.swap("q", "w"))
 
+    @Test func monitoringLossBlocksNewRulesButNeverPreventsRemoval() throws {
+        let base = config(TestConfig.profile())
+        let plan = try FocusedRulePlan(in: base, target: target, source: "Layout", destination: "P")
+        let installed = try plan.applying(to: base)
+        let disabled: JSONValue = ["accessibility_monitoring": ["frontmost_application": false]]
+        let malformed: JSONValue = ["accessibility_monitoring": ["frontmost_application": "true"]]
+        for global in [disabled, malformed, .null, ["accessibility_monitoring": []]] {
+            let changed = base.setting("global", global)
+            #expect(throws: FocusedRulePlan.Problem.self) { try plan.applying(to: changed) }
+            #expect(try plan.removing(from: installed.setting("global", global)) == changed)
+        }
+        let enabled: JSONValue = ["accessibility_monitoring": ["frontmost_application": true, "focused_window": false]]
+        #expect(try plan.applying(to: base.setting("global", enabled)) == installed.setting("global", enabled))
+    }
+
     @Test func removingLeavesNoNewEmptyContainersAndKeepsLaterForeignSettings() throws {
         let empty = config(TestConfig.profile())
         let parameters: JSONValue = ["parameters": ["basic.to_if_alone_timeout_milliseconds": 300]]

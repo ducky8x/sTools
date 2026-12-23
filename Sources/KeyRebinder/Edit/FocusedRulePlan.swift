@@ -4,7 +4,7 @@ import Foundation
 /// The caller must retain the plan that produced a rule. Never infer ownership from a description.
 struct FocusedRulePlan: Sendable {
     enum Problem: Error {
-        case unsupported, ambiguous, changed, conflict
+        case unsupported, ambiguous, changed, conflict, monitoringUnavailable
     }
 
     private let id: UUID
@@ -54,6 +54,14 @@ struct FocusedRulePlan: Sendable {
         let matches = rules.indices.filter { rules[$0]["description"] == rule["description"] }
         guard matches.count <= 1 else { throw Problem.ambiguous }
         if !remove {
+            // Karabiner 17 defaults to monitoring the frontmost app. A setting can rule it out,
+            // but cannot tell us whether the observer is actually running or up to date.
+            let global = root["global"] ?? .emptyObject
+            let monitoring = global["accessibility_monitoring"] ?? .emptyObject
+            guard global.hasUniqueFields, monitoring.hasUniqueFields,
+                  (monitoring["frontmost_application"] ?? .bool(true)) == .bool(true) else {
+                throw Problem.monitoringUnavailable
+            }
             guard profiles.allSatisfy({ $0["selected"] == nil || $0["selected"]?.boolValue != nil }),
                   profiles.filter({ $0["selected"] == true }).count <= 1,
                   KarabinerConfig(root: root).selectedProfileName == destination else { throw Problem.ambiguous }

@@ -45,6 +45,16 @@ struct FocusedPreviewTests {
         }
     }
 
+    @Test func disabledAppMonitoringIsNotMistakenForARuleConflict() async throws {
+        let root = try JSONValue.parse(config).setting("global", ["accessibility_monitoring": ["frontmost_application": false]])
+        let rig = try HotkeyViewRig(config: root.serialized())
+        defer { rig.remove() }
+        await rig.prepare(hotkeysOn: false)
+        let preview = FocusedPreview(controller: rig.controller, target: target, source: "Typing")
+        #expect(preview.issues == ["Karabiner-Elements can\u{2019}t confirm which app is in front. Check its app monitoring settings."])
+        #expect(try JSONValue.parse(String(contentsOf: rig.configURL, encoding: .utf8)) == root)
+    }
+
     @Test func unavailableAndConflictingTargetsExplainWhyTheyCannotBeApplied() async throws {
         let rig = try HotkeyViewRig(config: config)
         defer { rig.remove() }
