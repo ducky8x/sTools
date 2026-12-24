@@ -142,6 +142,90 @@ struct KeyRebinderControllerTests {
         #expect(controller.handle(.down(.key("a"), isRepeat: false), commandHeld: false, isBusy: false))
     }
 
+    @Test func layerEditorInheritsLoadedBindingsBeforeSavingAnyOverrides() async throws {
+        let config = #"{"profiles":[{"name":"Default profile","selected":true,"simple_modifications":[{"from":{"key_code":"q"},"to":[{"key_code":"e"}]}]},{"name":"Speedrun","simple_modifications":[{"from":{"key_code":"q"},"to":[{"key_code":"r"}]}]}]}"#
+        let harness = try Harness(config: config)
+        defer { harness.remove() }
+        let controller = harness.controller
+        let store = controller.services.settings
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        let input = KarabinerEvent.key("q")
+        editor.select(input)
+        for mode in KeybindLayer.Mode.allCases {
+            for modifier in KeybindLayer.Modifier.allCases {
+                editor.layer = .init(mode: mode, modifier: modifier)
+                #expect(editor.cap(for: input) == KeyCapState(output: "E", isInherited: true, isSelected: true))
+                #expect(editor.source(for: input) == "Inherited from Default profile")
+            }
+        }
+        await store.flush()
+        #expect(store.storedVersion(LayerKeybindDraft.self) == nil)
+
+        editor.layer = .init(mode: .menus)
+        editor.setOutput(.key("b"))
+        editor.layer.modifier = .shift
+        #expect(editor.cap(for: input).output == "B")
+        editor.setOutput(input)
+        #expect(editor.cap(for: input).output == "Q")
+        editor.setOutput(nil)
+        #expect(editor.cap(for: input).output == "B")
+        editor.layer.mode = .game
+        #expect(editor.cap(for: input).output == "E")
+
+        let previousCalls = harness.runner.calls
+        editor.layer = .init(mode: .menus)
+        editor.setOutput(nil)
+        #expect(editor.cap(for: input).output == "E")
+        #expect(harness.runner.calls == previousCalls)
+        controller.closeLayerEditor()
+        harness.runner.set("--show-current-profile-name", "Speedrun\n")
+        await controller.refresh()
+        controller.openLayerEditor()
+        let reopened = try #require(controller.layerEditor)
+        #expect(reopened.cap(for: input).output == "R")
+        #expect(reopened.source(for: input) == "Inherited from Speedrun")
+        #expect(try String(contentsOf: harness.configURL, encoding: .utf8) == config)
+    }
+
+    @Test func layerEditorDoesNotPresentAConditionalRuleAsAnOriginalKey() async throws {
+        let config = #"{"profiles":[{"name":"Default profile","selected":true,"complex_modifications":{"rules":[{"description":"Menu key","manipulators":[{"type":"basic","from":{"key_code":"q"},"to":[{"key_code":"e"}],"conditions":[{"type":"frontmost_application_if","bundle_identifiers":["^net\\.example\\.Game$"]}]}]}]}}]}"#
+        let harness = try Harness(config: config)
+        defer { harness.remove() }
+        let controller = harness.controller
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        let input = KarabinerEvent.key("q")
+        editor.select(input)
+        #expect(editor.description(of: input).contains("Existing rule can’t be previewed as one key"))
+        #expect(!editor.description(of: input).contains("Output: Q"))
+        editor.setOutput(.key("e"))
+        #expect(editor.cap(for: input).output == "E")
+        editor.setOutput(nil)
+        #expect(editor.description(of: input).contains("Existing rule can’t be previewed as one key"))
+    }
+
+    @Test func layerEditorInheritsTheSelectedDevicesMappingOnlyInThatScope() async throws {
+        let device = #"[{"identifiers":{"vendor_id":1452,"product_id":834,"is_keyboard":true},"simple_modifications":[\#(TestConfig.pair("q", "r"))]}]"#
+        let config = TestConfig.profile(simple: "[\(TestConfig.pair("q", "e"))]", devices: device).serialized()
+        let harness = try Harness(config: config, ready: false)
+        defer { harness.remove() }
+        let controller = harness.controller
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
+        controller.setScope(TestConfig.keyboard)
+        controller.openLayerEditor()
+        #expect(try #require(controller.layerEditor).cap(for: .key("q")).output == "R")
+        controller.closeLayerEditor()
+        controller.setScope(nil)
+        controller.openLayerEditor()
+        #expect(try #require(controller.layerEditor).cap(for: .key("q")).output == "E")
+    }
+
     @Test func layerEditorReloadsTheImportedDraftAndResetKeepsMappings() async throws {
         let harness = try Harness()
         defer { harness.remove() }

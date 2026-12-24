@@ -658,7 +658,9 @@ public final class KeyRebinderController {
     func openLayerEditor() {
         guard canOpenLayerEditor, let layout else { return }
         // Read again on every visit so an import between visits wins.
-        layerEditor = LayerKeybindEditor(keyboard: layout, store: services.settings)
+        let profile = hasLoadedConfig ? currentProfile : nil
+        layerEditor = LayerKeybindEditor(keyboard: layout, store: services.settings,
+                                        profile: profile, baseline: profile == nil ? [:] : derived.bindings)
     }
 
     func closeLayerEditor() {

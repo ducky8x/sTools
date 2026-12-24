@@ -21,6 +21,10 @@ struct LayerKeybindPane: View {
                 Text("Draft · Not active").stStyle(.label).foregroundStyle(theme.accent)
                 Text("Select a key to preview its output. Changes save automatically and don\u{2019}t affect typing.")
                     .stStyle(.body).foregroundStyle(theme.inkSecondary)
+                if let profile = editor.profile {
+                    Text("Starting mappings: \(profile), using the device scope selected in Key Rebinder.")
+                        .stStyle(.caption).foregroundStyle(theme.inkSecondary)
+                }
             }
             .frame(maxWidth: 640, alignment: .leading)
             VStack(spacing: 0) {
@@ -56,8 +60,7 @@ struct LayerKeybindPane: View {
     private var scrolls: Bool { geometry.size.width > boardWidth + 0.5 }
 
     private var legend: String {
-        let colors = editor.layer.modifier == .normal ? "Gold shows outputs set here."
-            : "Gold shows outputs set here. Gray shows outputs inherited from Normal."
+        let colors = "Gold shows outputs set here. Gray shows inherited outputs."
         return scrolls ? "Scroll sideways for more keys. " + colors : colors
     }
 
@@ -81,7 +84,7 @@ struct LayerKeybindPane: View {
         let output = editor.output(for: key)
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         return VStack(alignment: .leading, spacing: 10) {
-            Text("\(KeyNames.name(for: key)) → \(KeyNames.name(for: output.key))")
+            Text(output.key.map { "\(KeyNames.name(for: key)) → \(KeyNames.name(for: $0))" } ?? KeyNames.name(for: key))
                 .stStyle(.sectionTitle).foregroundStyle(STColor.ink)
                 .accessibilityLabel(editor.description(of: key))
             if LayerKeybindDraft.supports(key) {
@@ -114,8 +117,8 @@ struct LayerKeybindPane: View {
             }
         Button("Original key") { editor.setOutput(key) }
             .buttonStyle(STButtonStyle(.secondary))
-            .help("Use the original key even if Normal changes.")
-        Button(editor.layer.modifier == .normal ? "Clear" : "Inherit Normal") { editor.setOutput(nil) }
+            .help("Use the physical key instead of an inherited mapping.")
+        Button(editor.layer.modifier == .normal ? "Reset to inherited" : "Inherit Normal") { editor.setOutput(nil) }
             .buttonStyle(STButtonStyle(.quiet))
             .disabled(editor.output(for: key).source != editor.layer)
     }

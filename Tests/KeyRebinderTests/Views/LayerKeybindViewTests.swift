@@ -7,12 +7,13 @@ import Testing
 @MainActor
 struct LayerKeybindViewTests {
     @Test(arguments: [680, 760])
-    func layerInspectorFitsAndReflectsTheSelectedKey(windowWidth: Int) throws {
+    func layerInspectorFitsAndReflectsTheSelectedKey(windowWidth: Int) async throws {
         STFont.register()
-        let rig = try HotkeyViewRig(config: nil, ready: false, connected: false)
+        let rig = try HotkeyViewRig(config: HotkeyViewRig.profile([("e", "r")]), connected: false)
         defer { rig.remove() }
         let controller = rig.controller
         controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
         // Subtract the sidebar, divider and page insets.
         let width = CGFloat(windowWidth - 236 - 1 - 2 * 36)
         for scale in [1.0, 1.3] {
@@ -20,7 +21,7 @@ struct LayerKeybindViewTests {
             let editor = try #require(controller.layerEditor)
             let theme = STTheme(textScale: scale, motionMode: .reduced, soundsEnabled: false)
             func render() throws -> Data {
-                let page = KeyRebinderView(controller: controller)
+                let page = LayerKeybindPane(editor: editor, close: {})
                     .environment(\.stTheme, theme).environment(\.stSoundPlayer, .silent)
                     .background(STColor.background)
                 let size = NSHostingController(rootView: page).sizeThatFits(in: CGSize(width: width, height: 2_000))
@@ -37,12 +38,19 @@ struct LayerKeybindViewTests {
             editor.layer.mode = .menus
             let empty = try render()
             editor.select(.key("e"))
+            #expect(editor.cap(for: .key("e")).output == "R")
+            #expect(editor.cap(for: .key("e")).isInherited)
+            let baseline = try render()
+            #expect(baseline != empty)
             editor.setOutput(.key("delete_or_backspace"))
             let selected = try render()
-            #expect(selected != empty)
+            #expect(selected != baseline)
             editor.layer.modifier = .option
             let inherited = try render()
             #expect(inherited != selected)
+            editor.layer.modifier = .normal
+            editor.setOutput(nil)
+            #expect(editor.cap(for: .key("e")).output == "R")
             controller.closeLayerEditor()
         }
     }
