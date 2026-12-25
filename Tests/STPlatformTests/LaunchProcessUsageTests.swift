@@ -41,3 +41,21 @@ struct LaunchProcessUsageTests {
         #expect(newer.coreFraction(since: older, elapsed: .zero) == nil)
     }
 }
+
+struct ProcessControlSamplerTests {
+    @Test func losingAnAppDropsItsHistory() async throws {
+        let sampler = ProcessControlSampler()
+        let start = ContinuousClock.now
+        func read(_ second: Int, _ identity: UInt64?) async -> ProcessControlSampler.Snapshot {
+            let readings = identity.map { [Int32(42): LaunchProcessUsage.Process(
+                identity: $0, cpuNanoseconds: UInt64(second) * 500_000_000, physicalBytes: 100)] } ?? [:]
+            return await sampler.update(identity == nil ? [:] : [42: "Example"], readings: readings,
+                                        cpu: nil, memory: nil, now: start.advanced(by: .seconds(second)))
+        }
+        #expect(await read(0, 1).apps.first?.coreFraction == nil)
+        #expect(await read(1, 1).apps.first?.coreFraction == 0.5)
+        #expect(await read(2, 2).apps.first?.coreFraction == nil)
+        #expect(await read(3, nil).apps.isEmpty)
+        #expect(await read(4, 2).apps.first?.coreFraction == nil)
+    }
+}
