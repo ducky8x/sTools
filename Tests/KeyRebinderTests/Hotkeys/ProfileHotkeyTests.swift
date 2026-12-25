@@ -90,7 +90,9 @@ private final class ScriptedKarabiner: CommandRunner, @unchecked Sendable {
     /// the first, F14 in the second, and so on), so the keys show which one is drawn.
     static func config(names: [String], selected: String) -> String {
         let profiles = names.enumerated().map { index, name in
-            #"{"name": "\#(name)", "selected": \#(name == selected), "simple_modifications": [{"from": {"key_code": "caps_lock"}, "to": [{"key_code": "f\#(13 + index)"}]}]}"#
+            let caps = TestConfig.pair("caps_lock", "f\(13 + index)")
+            let q = TestConfig.pair("q", index == 0 ? "e" : "r")
+            return #"{"name": "\#(name)", "selected": \#(name == selected), "simple_modifications": [\#(caps), \#(q)]}"#
         }
         return #"{"global": {"show_in_menu_bar": true}, "profiles": [\#(profiles.joined(separator: ", "))]}"#
     }
@@ -144,7 +146,7 @@ private final class ProfileRig {
             configReadable: { requirement != .configUnreadable })
         let settings = SettingsStore(directory: directory.appending(path: "settings", directoryHint: .isDirectory))
         let services = ToolServices(
-            settings: settings, displays: DisplayDirectory(),
+            settings: settings, displays: DisplayDirectory(screenProvider: { [] }),
             minecraft: MinecraftLocator(source: StaticMinecraftWindowSource()),
             permissions: PermissionCenter(prober: Grants(), openURL: { _ in }))
         controller = KeyRebinderController(
@@ -305,6 +307,75 @@ struct ProfileHotkeyTests {
     }
 
     // MARK: What the editors read
+
+    @Test func layerEditorWaitsForTheNewProfilesMappings() async throws {
+        let rig = try ProfileRig()
+        let controller = rig.controller
+        await rig.openPage()
+        let q = KarabinerEvent.key("q")
+        #expect(controller.binding(for: q)?.output == .key("e"))
+
+        // Karabiner switches outside the page. Its device list arrives after the profile name.
+        try await controller.cli.selectProfile("Minecraft")
+        rig.karabiner.holdNext("--list-connected-devices")
+        let refresh = Task { await controller.refresh() }
+        defer { rig.karabiner.release() }
+        try #require(await eventually(timeout: .seconds(20)) { rig.karabiner.isHolding })
+        #expect(controller.currentProfile == "Minecraft")
+        controller.openLayerEditor()
+        #expect(controller.layerEditor == nil, "The old profile sends Q to E, not R")
+        controller.closeLayerEditor()
+
+        rig.closePage()
+        rig.karabiner.release()
+        await refresh.value
+        #expect(controller.config == nil)
+        controller.openLayerEditor()
+        #expect(controller.layerEditor == nil, "The released file cannot supply the new profile’s mappings")
+        controller.closeLayerEditor()
+
+        await rig.openPage()
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        #expect(editor.source(for: q) == "Inherited from Minecraft")
+        #expect(editor.cap(for: q).output == "R")
+    }
+
+    @Test func layerEditorIgnoresARefreshThatPredatesTheSwitch() async throws {
+        let rig = try ProfileRig()
+        let controller = rig.controller
+        await rig.openPage()
+        rig.karabiner.holdNext("--show-current-profile-name")
+        let refresh = Task { await controller.refresh() }
+        defer { rig.karabiner.release() }
+        try #require(await eventually(timeout: .seconds(20)) { rig.karabiner.isHolding })
+        await controller.selectProfile("Minecraft")
+        rig.karabiner.release()
+        await refresh.value
+
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        #expect(editor.source(for: .key("q")) == "Inherited from Minecraft")
+        #expect(editor.cap(for: .key("q")).output == "R")
+    }
+
+    @Test func layerEditorUsesTheProfileOnlyReadRatherThanTheOldPlate() async throws {
+        let rig = try ProfileRig()
+        let controller = rig.controller
+        await rig.openPage()
+        try await controller.cli.selectProfile("Minecraft")
+        rig.karabiner.holdNext("--show-current-profile-name")
+        let read = Task { await controller.refreshProfiles() }
+        defer { rig.karabiner.release() }
+        try #require(await eventually(timeout: .seconds(20)) { rig.karabiner.isHolding })
+        #expect(!controller.canOpenLayerEditor)
+        rig.karabiner.release()
+        await read.value
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        #expect(editor.source(for: .key("q")) == "Inherited from Minecraft")
+        #expect(editor.cap(for: .key("q")).output == "R")
+    }
 
     /// The names and the profile in use come from Karabiner-Elements' command-line tool: nothing loads karabiner.json into
     /// memory, and nothing is known before the first read.
