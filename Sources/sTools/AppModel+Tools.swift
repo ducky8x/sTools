@@ -81,6 +81,7 @@ extension AppModel {
     func reconcileAccessibility() {
         let granted = accessibilityGranted
         if granted && !wasAccessibilityGranted { minecraft.refresh() }
+        if granted != wasAccessibilityGranted { hotkeyFrontApp?.reconcileAccessibility(granted) }
         if !granted {
             for tool in ToolID.allCases where tool.requiresAccessibility && isOn(tool) { setTool(tool, on: false) }
         }
