@@ -147,24 +147,32 @@ struct CrosshairMenuTests {
         #expect(rig.swapper.restoreCount == 0)
     }
 
-    @Test func minecraftLeavingTheFrontPutsTheArrowBack() async {
+    @Test func leavingMinecraftRestoresTheArrowWithoutShowingACenteredCrosshairInPointerMode() async {
         let rig = MenuRig()
         defer { rig.stop() }
+        rig.controller.settings.visibleOnlyWhileMinecraftFocused = false
         rig.controller.settings.isPointerInMinecraftMenus = true
         rig.controller.setEnabled(true)
         #expect(rig.swapper.showsTheCrosshair)
+        #expect(rig.controller.isOverlayShown)
+        rig.watch.pointerShows = true
+        #expect(!rig.controller.isOverlayShown)
 
         rig.setMinecraft(inFront: false)
         #expect(await waitUntil { !rig.swapper.showsTheCrosshair })
         #expect(rig.swapper.restoreCount == 1)
-        #expect(rig.controller.isOverlayShown)
+        #expect(!rig.controller.isOverlayShown, "leaving a menu must not put the game crosshair on the desktop")
 
         rig.setMinecraft(inFront: true)
         #expect(await waitUntil { rig.swapper.showsTheCrosshair })
         #expect(rig.swapper.applyCount == 2)
+        #expect(!rig.controller.isOverlayShown, "still in the menu")
+        rig.watch.pointerShows = false
+        #expect(rig.controller.isOverlayShown, "back in the game")
 
         rig.quitMinecraft()
         #expect(await waitUntil { !rig.swapper.showsTheCrosshair })
+        #expect(!rig.controller.isOverlayShown)
     }
 
     @Test func switchingTheCrosshairOffPutsTheArrowBack() {

@@ -61,7 +61,8 @@ public struct CrosshairSettings: SettingsDocument {
     /// pointer stays macOS's arrow.
     public var hidesInMinecraftMenus = false
     /// Turns macOS's arrow into the crosshair while Minecraft is in front, so in its menus the pointer is the crosshair,
-    /// clicking at its center. The overlay hides there, as with `hidesInMinecraftMenus`.
+    /// clicking at its center. The overlay hides there, as with `hidesInMinecraftMenus`. When pointer replacement is
+    /// supported, the overlay also stays off outside Minecraft while this setting is on.
     public var isPointerInMinecraftMenus = false
     public var displayChoice: DisplayChoice = .followMinecraft
     public var specificDisplayID: UInt32?

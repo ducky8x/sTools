@@ -81,7 +81,7 @@ private struct Harness {
         let settings = SettingsStore(directory: directory.appending(path: "settings", directoryHint: .isDirectory))
         let services = ToolServices(
             settings: settings,
-            displays: DisplayDirectory(),
+            displays: DisplayDirectory(screenProvider: { [] }),
             minecraft: MinecraftLocator(source: StaticMinecraftWindowSource()),
             permissions: PermissionCenter(prober: AlwaysGranted(accessibility: accessibility)))
         controller = KeyRebinderController(
@@ -106,6 +106,171 @@ private struct Harness {
 
 @Suite("Key Rebinder controller", .serialized) @MainActor
 struct KeyRebinderControllerTests {
+    @Test func layerEditorKeepsSelectionAndLeavesInputAndProfilesAlone() async throws {
+        let harness = try Harness(config: nil, ready: false)
+        defer { harness.remove() }
+        let controller = harness.controller
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        controller.selectedKey = .key("x")
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        let key = KarabinerEvent.key("e")
+        editor.select(key)
+        editor.layer.mode = .menus
+        editor.setOutput(.key("b"))
+        editor.layer.modifier = .shift
+        #expect(editor.selectedKey == key)
+        #expect(editor.description(of: key) == "E. Output: B. Inherited from Menus & inventory ▸ Normal. Draft, not active.")
+        #expect(editor.cap(for: key) == KeyCapState(output: "B", isInherited: true, isSelected: true))
+        editor.setOutput(key)
+        #expect(editor.description(of: key).contains("Original key in Menus & inventory ▸ Shift"))
+        #expect(editor.cap(for: key) == KeyCapState(output: "E", isSelected: true))
+        editor.setOutput(nil)
+        #expect(editor.cap(for: key).isInherited)
+        editor.layer.mode = .game
+        #expect(editor.selectedKey == key)
+        #expect(editor.cap(for: key) == KeyCapState(isSelected: true))
+        for name in ["a", "tab", "spacebar", "left_shift", "return_or_enter"] {
+            let press = KeyPress.down(.key(name), isRepeat: false)
+            #expect(!controller.handle(press, commandHeld: false, isBusy: false))
+        }
+        controller.closeLayerEditor()
+        #expect(controller.layerEditor == nil)
+        #expect(controller.selectedKey == .key("x"))
+        #expect(harness.runner.calls.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: harness.configURL.path))
+        #expect(controller.handle(.down(.key("a"), isRepeat: false), commandHeld: false, isBusy: false))
+    }
+
+    @Test func layerEditorInheritsLoadedBindingsBeforeSavingAnyOverrides() async throws {
+        let config = #"{"profiles":[{"name":"Default profile","selected":true,"simple_modifications":[{"from":{"key_code":"q"},"to":[{"key_code":"e"}]}]},{"name":"Speedrun","simple_modifications":[{"from":{"key_code":"q"},"to":[{"key_code":"r"}]}]}]}"#
+        let harness = try Harness(config: config)
+        defer { harness.remove() }
+        let controller = harness.controller
+        let store = controller.services.settings
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        let input = KarabinerEvent.key("q")
+        editor.select(input)
+        for mode in KeybindLayer.Mode.allCases {
+            for modifier in KeybindLayer.Modifier.allCases {
+                editor.layer = .init(mode: mode, modifier: modifier)
+                #expect(editor.cap(for: input) == KeyCapState(output: "E", isInherited: true, isSelected: true))
+                #expect(editor.source(for: input) == "Inherited from Default profile")
+            }
+        }
+        await store.flush()
+        #expect(store.storedVersion(LayerKeybindDraft.self) == nil)
+
+        editor.layer = .init(mode: .menus)
+        editor.setOutput(.key("b"))
+        editor.layer.modifier = .shift
+        #expect(editor.cap(for: input).output == "B")
+        editor.setOutput(input)
+        #expect(editor.cap(for: input).output == "Q")
+        editor.setOutput(nil)
+        #expect(editor.cap(for: input).output == "B")
+        editor.layer.mode = .game
+        #expect(editor.cap(for: input).output == "E")
+
+        let previousCalls = harness.runner.calls
+        editor.layer = .init(mode: .menus)
+        editor.setOutput(nil)
+        #expect(editor.cap(for: input).output == "E")
+        #expect(harness.runner.calls == previousCalls)
+        controller.closeLayerEditor()
+        harness.runner.set("--show-current-profile-name", "Speedrun\n")
+        await controller.refresh()
+        controller.openLayerEditor()
+        let reopened = try #require(controller.layerEditor)
+        #expect(reopened.cap(for: input).output == "R")
+        #expect(reopened.source(for: input) == "Inherited from Speedrun")
+        #expect(try String(contentsOf: harness.configURL, encoding: .utf8) == config)
+    }
+
+    @Test func layerEditorDoesNotPresentAConditionalRuleAsAnOriginalKey() async throws {
+        let config = #"{"profiles":[{"name":"Default profile","selected":true,"complex_modifications":{"rules":[{"description":"Menu key","manipulators":[{"type":"basic","from":{"key_code":"q"},"to":[{"key_code":"e"}],"conditions":[{"type":"frontmost_application_if","bundle_identifiers":["^net\\.example\\.Game$"]}]}]}]}}]}"#
+        let harness = try Harness(config: config)
+        defer { harness.remove() }
+        let controller = harness.controller
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        let input = KarabinerEvent.key("q")
+        editor.select(input)
+        #expect(editor.description(of: input).contains("Existing rule can’t be previewed as one key"))
+        #expect(!editor.description(of: input).contains("Output: Q"))
+        editor.setOutput(.key("e"))
+        #expect(editor.cap(for: input).output == "E")
+        editor.setOutput(nil)
+        #expect(editor.description(of: input).contains("Existing rule can’t be previewed as one key"))
+    }
+
+    @Test func layerEditorInheritsTheSelectedDevicesMappingOnlyInThatScope() async throws {
+        let device = #"[{"identifiers":{"vendor_id":1452,"product_id":834,"is_keyboard":true},"simple_modifications":[\#(TestConfig.pair("q", "r"))]}]"#
+        let config = TestConfig.profile(simple: "[\(TestConfig.pair("q", "e"))]", devices: device).serialized()
+        let harness = try Harness(config: config, ready: false)
+        defer { harness.remove() }
+        let controller = harness.controller
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        await controller.refresh()
+        controller.setScope(TestConfig.keyboard)
+        controller.openLayerEditor()
+        #expect(try #require(controller.layerEditor).cap(for: .key("q")).output == "R")
+        controller.closeLayerEditor()
+        controller.setScope(nil)
+        controller.openLayerEditor()
+        #expect(try #require(controller.layerEditor).cap(for: .key("q")).output == "E")
+    }
+
+    @Test func layerEditorReloadsTheImportedDraftAndResetKeepsMappings() async throws {
+        let harness = try Harness()
+        defer { harness.remove() }
+        let controller = harness.controller
+        let store = controller.services.settings
+        controller.chooseLayout(shape: .iso, formFactor: .fullSize)
+        controller.openLayerEditor()
+        let first = try #require(controller.layerEditor)
+        await store.flush()
+        #expect(store.storedVersion(LayerKeybindDraft.self) == nil)
+        let original = try Data(contentsOf: store.directory.appending(path: "keyRebinder.json"))
+        first.select(.key("a"))
+        first.setOutput(.key("b"))
+        first.layer.modifier = .option
+        first.setOutput(.key("a"))
+        controller.closeLayerEditor()
+        let backup = SettingsBackup(directory: store.directory, store: store)
+        let url = harness.directory.appending(path: "saved.stools-settings")
+        let summary = try await backup.export(to: url)
+        #expect(summary.documentNames.contains(LayerKeybindDraft.name))
+        let saved = SettingsStore(directory: store.directory).load(LayerKeybindDraft.self)
+        #expect(saved.resolve(.key("a"), in: .init()).key == .key("b"))
+        #expect(saved.resolve(.key("a"), in: first.layer).source == first.layer)
+        #expect(try Data(contentsOf: store.directory.appending(path: "keyRebinder.json")) == original)
+        controller.openLayerEditor()
+        let second = try #require(controller.layerEditor)
+        second.select(.key("a"))
+        second.setOutput(.key("z"))
+        controller.closeLayerEditor()
+        _ = try await backup.importSettings(from: url, knownVersions: [LayerKeybindDraft.name: LayerKeybindDraft.version])
+        controller.openLayerEditor()
+        let third = try #require(controller.layerEditor)
+        #expect(third.cap(for: .key("a")).output == "B")
+        third.select(.key("w"))
+        third.setOutput(.key("e"))
+        controller.closeLayerEditor()
+        controller.resetToDefault()
+        await store.flush()
+        let reset = SettingsStore(directory: store.directory).load(LayerKeybindDraft.self)
+        #expect(reset.resolve(.key("a"), in: .init()).key == .key("b"))
+        #expect(reset.resolve(.key("w"), in: .init()).key == .key("e"))
+        #expect(try String(contentsOf: harness.configURL, encoding: .utf8) == twoProfiles)
+        #expect(harness.runner.calls.isEmpty)
+    }
+
     @Test func refreshLoadsStatusProfilesAndDevices() async throws {
         let harness = try Harness()
         defer { harness.remove() }
@@ -183,6 +348,10 @@ struct KeyRebinderControllerTests {
 
         await controller.setRebind(.key("caps_lock"), to: .key("escape"))
         let pending = try #require(controller.pendingEdit)
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        controller.openLayerEditor()
+        #expect(controller.layerEditor == nil)
+        #expect(controller.pendingEdit?.id == pending.id)
         #expect(RebindEditor.rebinds(in: pending.preview.root, profile: "Default profile").map(\.from).contains(.key("q")))
         #expect(RebindEditor.rebinds(in: try harness.onDisk(), profile: "Default profile").map(\.from).contains(.key("caps_lock")) == false)
 
@@ -491,6 +660,7 @@ struct KeyRebinderHotkeyTests {
         let saved = try #require(center.bindings.first { $0.id == id })
         #expect(saved.combo == HotkeyCombo(keyCode: 105, modifiers: [.option, .shift]))
         #expect(saved.actions == [.toggle(.crosshair), .toggle(.nbbOverlay), .startStopRecording], "in sidebar order")
+        #expect(saved.scopeOverride == nil)
     }
 
     @Test func editingKeepsTheIdAndDeletingRemovesTheHotkey() async throws {
@@ -499,11 +669,13 @@ struct KeyRebinderHotkeyTests {
         let center = try #require(harness.center)
         let controller = harness.controller
         let id = try #require(controller.saveHotkey(on: .key("caps_lock"), editing: nil, modifiers: [], actions: [.toggle(.crosshair)]))
+        center.update(id, scope: .set(.minecraftOnly))
         let edited = controller.saveHotkey(on: .key("caps_lock"), editing: id, modifiers: .control, actions: [.toggle(.windowBackdrop)])
         #expect(edited == id)
         #expect(center.bindings.map(\.id) == [id])
         #expect(center.bindings.first?.combo == HotkeyFixtures.combo("f13", .control))
         #expect(center.bindings.first?.actions == [.toggle(.windowBackdrop)])
+        #expect(center.bindings.first?.scopeOverride == .minecraftOnly)
         // Saving it unchanged isn't a duplicate of itself.
         #expect(controller.saveHotkey(on: .key("caps_lock"), editing: id, modifiers: .control, actions: [.toggle(.windowBackdrop)]) == id)
         controller.deleteHotkey(id)
@@ -532,7 +704,7 @@ struct KeyRebinderHotkeyTests {
         defer { harness.remove() }
         let center = try #require(harness.center)
         let controller = harness.controller
-        let crosshairKey = center.add(combo: HotkeyFixtures.combo("f6"), actions: [.toggle(.crosshair)])
+        let crosshairKey = center.add(combo: HotkeyFixtures.combo("f6"), actions: [.toggle(.crosshair)], scopeOverride: .everywhere)
         let nbbKey = center.add(combo: HotkeyFixtures.combo("f7"), actions: [.toggle(.nbbOverlay)])
 
         #expect(controller.ownHotkeyReplaced(bySaving: [.toggle(.crosshair)], editing: nil)?.id == crosshairKey)
@@ -542,16 +714,19 @@ struct KeyRebinderHotkeyTests {
                                       replacingOwnHotkey: true) == crosshairKey)
         #expect(center.bindings.map(\.id) == [crosshairKey, nbbKey])
         #expect(center.bindings.first?.combo == HotkeyFixtures.combo("f13"), "caps_lock sends F13")
+        #expect(center.bindings.first?.scopeOverride == .everywhere)
 
         // Editing a hotkey on this key into a tool's action alone asks too, and Replace removes it.
         let mixed = try #require(controller.saveHotkey(
             on: .key("caps_lock"), editing: nil, modifiers: .shift, actions: [.toggle(.crosshair), .startTimer]))
+        center.update(mixed, scope: .set(.minecraftOnly))
         #expect(controller.ownHotkeyReplaced(bySaving: [.toggle(.nbbOverlay)], editing: mixed)?.id == nbbKey)
         #expect(controller.saveHotkey(on: .key("caps_lock"), editing: mixed, modifiers: .shift, actions: [.toggle(.nbbOverlay)]) == nil)
         #expect(controller.saveHotkey(on: .key("caps_lock"), editing: mixed, modifiers: .shift, actions: [.toggle(.nbbOverlay)],
                                       replacingOwnHotkey: true) == nbbKey)
         #expect(center.bindings.map(\.id) == [crosshairKey, nbbKey])
         #expect(center.bindings.last?.combo == HotkeyFixtures.combo("f13", .shift))
+        #expect(center.bindings.last?.scopeOverride == .minecraftOnly)
 
         // The tool's own key, edited on its key, needs no question.
         #expect(controller.ownHotkeyReplaced(bySaving: [.toggle(.crosshair)], editing: crosshairKey) == nil)

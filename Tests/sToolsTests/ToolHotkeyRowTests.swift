@@ -176,6 +176,39 @@ struct ToolHotkeyRowTests {
         #expect(harness.model.route == .hotkeys)
     }
 
+    @Test func theToolRowReportsItsOverrideAfterTheSharedKeyEditorChangesTheKey() throws {
+        let own = HotkeyBinding(combo: f13, actions: [.toggle(.crosshair)], scopeOverride: .minecraftOnly)
+        let harness = Harness(hotkeys: HotkeySettings(isEnabled: true, bindings: [own], scope: .everywhere))
+        let hotkeys = harness.model.hotkeys
+        let row = try #require(ToolHotkeyRow(model: harness.model, tool: .crosshair))
+        // Home's tool tile and the tool page route key changes through the same editor.
+        ToolHotkey.set(ctrlOptC, for: row.action, in: hotkeys)
+        #expect(hotkeys.bindings == [HotkeyBinding(id: own.id, combo: ctrlOptC, actions: own.actions, scopeOverride: .minecraftOnly)])
+        #expect(row.whereLine == "This hotkey works only in Minecraft · Key set: Custom")
+        harness.prober.set(.accessibility, .denied)
+        harness.model.permissions.refresh()
+        #expect(row.whereLine == "This hotkey works nowhere until Accessibility is allowed · Key set: Custom")
+
+        hotkeys.apply(.command)
+        let updated = try #require(ToolHotkey.own(for: row.action, in: hotkeys.bindings))
+        #expect(updated.id == own.id)
+        #expect(updated.scopeOverride == .minecraftOnly)
+        #expect(hotkeys.bindings.filter { $0.id != own.id }.allSatisfy { $0.scopeOverride == nil })
+    }
+
+    @Test func theHomeProfileKeyEditorsKeepExistingScopes() {
+        let profile = HotkeyBinding(combo: f13, actions: [.profile(.select("Speedrun"))], scopeOverride: .everywhere)
+        let next = HotkeyBinding(combo: pad1, actions: [.profile(.next)], scopeOverride: .minecraftOnly)
+        let harness = Harness(withKeyRebinder: true, hotkeys: HotkeySettings(isEnabled: true, bindings: [profile, next]))
+        let tile = HomeKeyRebinderTile(model: harness.model)
+        tile.setKey(ctrlOptC.asSTShortcut, for: "Speedrun")
+        tile.nextKey.wrappedValue = f13.asSTShortcut
+        #expect(harness.model.hotkeys.bindings == [
+            HotkeyBinding(id: profile.id, combo: ctrlOptC, actions: profile.actions, scopeOverride: .everywhere),
+            HotkeyBinding(id: next.id, combo: f13, actions: next.actions, scopeOverride: .minecraftOnly),
+        ])
+    }
+
     /// Without Accessibility sTools can't tell when Minecraft is in front, so the row says hotkeys work only in
     /// sTools, as the Hotkeys page does, and says In sTools and Minecraft again once Accessibility is allowed.
     @Test func withoutAccessibilityTheRowSaysOnlyInSTools() throws {

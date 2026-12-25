@@ -73,7 +73,7 @@ struct HotkeyKeySetChooserTests {
         #expect(HotkeysSection.keySetOptions.map(\.title) == ["⌘1–⌘5", "⌃1–⌃5", "⌥1–⌥5", "None"])
         #expect(HotkeysSection.keySetOptions.map(\.value) == HotkeyKeySet.allCases.map(Optional.some))
         #expect(HotkeysSection.scopeOptions.map(\.title) == ["In sTools and Minecraft", "Everywhere"])
-        #expect(HotkeysSection.scopeOptions.map(\.value) == HotkeyScope.allCases)
+        #expect(HotkeysSection.scopeOptions.map(\.value) == [.sToolsAndMinecraft, .everywhere])
     }
 
     /// VoiceOver reads each key set by its name in words ("Command 1 to Command 5"), not its symbols.

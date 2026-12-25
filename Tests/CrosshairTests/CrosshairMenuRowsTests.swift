@@ -29,7 +29,7 @@ struct CrosshairMenuRowsTests {
     }
 
     @Test func thePointerSwitchsLines() {
-        #expect(CrosshairMenuRows.pointerLines(canWatch: true, canSwap: true) == [Copy.pointerCaption, Copy.otherApps])
+        #expect(CrosshairMenuRows.pointerLines(canWatch: true, canSwap: true) == [Copy.pointerCaption, Copy.pointerFocusCaption, Copy.otherApps])
         #expect(CrosshairMenuRows.pointerLines(canWatch: true, canSwap: false) == [Copy.pointerCaption, Copy.cantSwap])
         #expect(CrosshairMenuRows.pointerLines(canWatch: false, canSwap: false) == [Copy.pointerCaption, Copy.cantWatch])
     }

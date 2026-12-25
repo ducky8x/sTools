@@ -34,7 +34,7 @@ public struct KeyRebinderProfileMenu: View {
             STMenuLabel(controller.currentProfile ?? "No profile", widest: Self.widestButton)
         }
         .stMenuStyle()
-        .disabled(!controller.canEdit || controller.isBusy)
+        .disabled(controller.layerEditor != nil || !controller.canEdit || controller.isBusy)
         .accessibilityLabel("Karabiner profile: \(controller.currentProfile ?? "none")")
         // Sheets are windows of their own, so each gets its own motion root.
         .sheet(isPresented: $showsNew) { NewProfileSheet(controller: controller).stMotionRoot(theme) }

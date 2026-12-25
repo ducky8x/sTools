@@ -7,6 +7,18 @@ import Testing
 @MainActor
 @Suite("AppModel settings")
 struct AppModelSettingsTests {
+    @Test func importsLayerKeybindDraft() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "draft.stools-settings")
+        let file = #"{"format":1,"app":"sTools","documents":{"layerKeybindDraft":{"version":1,"value":{"bindings":[]}}},"images":{}}"#
+        try Data(file.utf8).write(to: url)
+        let report = try await SettingsBackup(directory: directory).importSettings(
+            from: url, knownVersions: AppModel.knownSettingsVersions)
+        #expect(report.documents == [.init(name: "layerKeybindDraft", outcome: .applied)])
+    }
+
     @Test func generalBindingPersists() async {
         let harness = Harness(accessibility: .granted)
         harness.model.generalBinding(\.restoreToolsAtQuit).wrappedValue = true

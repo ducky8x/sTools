@@ -13,6 +13,7 @@ struct CrosshairMenuRows: View {
         static let hideWhilePointer = "Always on while the crosshair is the pointer."
         static let pointerLabel = "Be the pointer in Minecraft\u{2019}s menus"
         static let pointerCaption = "In menus, the pointer looks like the crosshair and clicks where it aims."
+        static let pointerFocusCaption = "With this on, the crosshair hides when you leave Minecraft."
         static let otherApps = "When sTools puts your arrow back, it can also reset pointers another cursor app such as "
             + "Mousecape changed. Apply them again from that app."
         static let cantWatch = "This version of macOS doesn\u{2019}t say when Minecraft shows the pointer, so these do nothing."
@@ -57,7 +58,7 @@ struct CrosshairMenuRows: View {
     static func pointerLines(canWatch: Bool, canSwap: Bool) -> [String] {
         if !canWatch { return [Copy.pointerCaption, Copy.cantWatch] }
         if !canSwap { return [Copy.pointerCaption, Copy.cantSwap] }
-        return [Copy.pointerCaption, Copy.otherApps]
+        return [Copy.pointerCaption, Copy.pointerFocusCaption, Copy.otherApps]
     }
 }
 

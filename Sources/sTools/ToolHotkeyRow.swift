@@ -136,11 +136,11 @@ struct ToolHotkeyRow: View {
         return HotkeyWording.statusNote(hotkeys.status(of: own.id), combo: own.combo, inList: false)
     }
 
-    /// Where hotkeys work and the key set the tools follow, as the Hotkeys page sets them: "Hotkeys work in sTools and
-    /// Minecraft · Key set: ⌘1–⌘5", or only in sTools while Accessibility is missing, as that page says.
+    /// The tool's scope override if it has one, otherwise the app default, and the key set the tools follow.
     var whereLine: String {
-        HotkeyWording.whereAndKeySet(scope: hotkeys.scope, keySet: hotkeys.keySet,
-                                     accessibilityGranted: model.accessibilityGranted)
+        let override = ToolHotkey.own(for: action, in: hotkeys.bindings)?.scopeOverride
+        return HotkeyWording.whereAndKeySet(scope: override ?? hotkeys.scope, keySet: hotkeys.keySet,
+                                           accessibilityGranted: model.accessibilityGranted, forBinding: override != nil)
     }
 
     /// What the key does, where a page needs to say more than its title: Timer Overlay's key starts the timer, and its

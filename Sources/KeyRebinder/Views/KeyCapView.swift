@@ -5,6 +5,7 @@ import SwiftUI
 struct KeyCapState: Equatable {
     /// The new output, drawn in gold beneath the legend; nil when the key is not rebound.
     var output: String?
+    var isInherited = false
     /// Minecraft's action for what the key now sends, in small caps.
     var action: String?
     /// Driven by a rule the plate can't draw as "this key sends that key" (spec 5.5.2).
@@ -26,6 +27,7 @@ struct KeyCapView: View {
     let parts: [CGRect]
     let state: KeyCapState
     let unit: CGFloat
+    var showsCompactOutput = false
 
     @Environment(\.stTheme) private var theme
 
@@ -58,15 +60,21 @@ struct KeyCapView: View {
     @ViewBuilder private var labels: some View {
         let height = parts.first?.height ?? unit
         VStack(alignment: .leading, spacing: 0) {
-            Text(legend)
+            let title = Text(legend)
                 .font(STFont.text(unit * 0.25))
                 .foregroundStyle(state.output == nil ? STColor.ink : theme.inkSecondary)
+            if showsCompactOutput, height < unit * 0.6, let output = state.output {
+                HStack(spacing: 2) {
+                    title
+                    outputLabel(output)
+                }
+            } else {
+                title
+            }
             if height >= unit * 0.6 {
                 Spacer(minLength: 0)
                 if let output = state.output {
-                    Text(output)
-                        .font(STFont.text(unit * 0.25, weight: .semibold))
-                        .foregroundStyle(theme.accent)
+                    outputLabel(output)
                 }
                 if let action = state.action, height >= unit * 0.9 {
                     // Shrinks a little to fit the key, then ends in "…": cut off at the key's edge, a long action
@@ -82,6 +90,12 @@ struct KeyCapView: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.5)
+    }
+
+    private func outputLabel(_ output: String) -> some View {
+        Text(output)
+            .font(STFont.text(unit * 0.25, weight: .semibold))
+            .foregroundStyle(state.isInherited ? theme.inkSecondary : theme.accent)
     }
 
     /// Badges on the key's top-right corner, clear of the legend: ◆, the hotkey ring, then the red dot. The key's

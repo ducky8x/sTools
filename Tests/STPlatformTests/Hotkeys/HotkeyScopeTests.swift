@@ -74,16 +74,19 @@ private final class ScopeHarness {
     let processes = FakeProcesses()
     var events: [HotkeyEvent] = []
 
-    init(front pid: Int32? = sToolsPID, minecraft: [Int32] = [minecraftPID], scope: HotkeyScope = .sToolsAndMinecraft) {
+    init(front pid: Int32? = sToolsPID, minecraft: [Int32] = [minecraftPID], scope: HotkeyScope = .sToolsAndMinecraft,
+         saved: HotkeySettings? = nil, variants: Bool = false, menuShortcuts: Set<HotkeyCombo> = []) {
         store = SettingsStore(directory: directory, debounce: .milliseconds(1))
-        store.registerHotkeysExactly()
-        store.save(HotkeySettings(isEnabled: true, scope: scope))
+        if !variants { store.registerHotkeysExactly() }
+        store.save(saved ?? HotkeySettings(isEnabled: true, scope: scope))
         frontmost = FakeFrontmostApp(pid)
         source = StaticMinecraftWindowSource(instances: minecraft.map(minecraftInstance(pid:)))
         locator = MinecraftLocator(source: source, coalescing: .zero)
         locator.start()
         var sink: (([HotkeyEvent]) -> Void)?
-        center = HotkeyCenter(store: store, registrar: registrar, toolStates: { [:] }, handler: { sink?($0) })
+        center = HotkeyCenter(store: store, registrar: registrar, toolStates: { [:] }, menuShortcuts: menuShortcuts,
+                              initialFrontApp: .other,
+                              handler: { sink?($0) })
         watcher = HotkeyFrontAppWatcher(center: center, frontmost: frontmost, minecraft: locator, ownProcessID: sToolsPID,
                                         isRunning: { [processes] in processes.running.contains($0) })
         sink = { [unowned self] in events.append(contentsOf: $0) }
@@ -109,6 +112,120 @@ private func eventually(timeout: Duration = .seconds(3), _ condition: @MainActor
 @Suite("Where hotkeys work")
 @MainActor
 struct HotkeyScopeTests {
+    @Test func savedScopesChooseWhichCombinationsTheRegistrarTakesInEachApp() throws {
+        let bindings = [HotkeyBinding(combo: cmd1, actions: [.toggle(.crosshair), .startTimer]),
+                        HotkeyBinding(combo: cmd3, actions: [.profile(.next)]),
+                        HotkeyBinding(combo: f13, actions: [.toggle(.nbbOverlay)]),
+                        HotkeyBinding(combo: HotkeyCombo(keyCode: 107, modifiers: []), actions: [.toggle(.windowBackdrop)])]
+        let scopes: [String?] = ["minecraftOnly", "everywhere", "sToolsAndMinecraft", nil]
+        let rawBindings = try zip(bindings, scopes).map { binding, scope in
+            var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(binding)) as? [String: Any])
+            object["scopeOverride"] = scope
+            return object
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["scope": "everywhere", "isEnabled": true, "bindings": rawBindings])
+        let saved = try JSONDecoder().decode(HotkeySettings.self, from: data)
+        let h = ScopeHarness(front: nil, minecraft: [minecraftPID, secondMinecraftPID], saved: saved)
+        #expect(h.registrar.log == ["register ⌘3", "register F14"], "start without confirmed focus; never probe scoped keys")
+        let matrix: [(Int32?, [Int])] = [(nil, [1, 3]), (sToolsPID, [1, 2, 3]), (minecraftPID, [0, 1, 2, 3]),
+                                          (secondMinecraftPID, [0, 1, 2, 3]), (browserPID, [1, 3])]
+        for (pid, indexes) in matrix {
+            h.frontmost.bringToFront(pid)
+            let expected = Dictionary(uniqueKeysWithValues: indexes.map { (bindings[$0].id, bindings[$0].combo) })
+            #expect(h.registrar.active == expected, "Frontmost process: \(String(describing: pid))")
+        }
+        #expect(h.center.bindings.map(\.id) == bindings.map(\.id))
+        #expect(h.center.bindings.map(\.actions) == bindings.map(\.actions))
+    }
+
+    @Test func changingTheDefaultOnlyMovesInheritedBindings() {
+        let inherited = HotkeyBinding(combo: cmd1, actions: [.toggle(.crosshair)])
+        let explicit = HotkeyBinding(combo: f13, actions: [.startTimer], scopeOverride: .sToolsAndMinecraft)
+        let global = HotkeyBinding(combo: cmd3, actions: [.profile(.next)], scopeOverride: .everywhere)
+        let h = ScopeHarness(front: browserPID, saved: HotkeySettings(isEnabled: true, bindings: [inherited, explicit, global]))
+        #expect(h.registrar.active == [global.id: cmd3])
+        h.center.scope = .everywhere
+        #expect(h.registrar.active == [inherited.id: cmd1, global.id: cmd3])
+        h.center.scope = .sToolsAndMinecraft
+        #expect(h.registrar.active == [global.id: cmd3])
+        #expect(h.registrar.log == ["register ⌘3", "register ⌘1", "unregister ⌘1"])
+    }
+
+    @Test func aHeldScopedVariantReleasesOnceAndOnlyItsBindingStepsAside() throws {
+        let timer = HotkeyBinding(combo: f13, actions: [.toggle(.crosshair), .startTimer], scopeOverride: .minecraftOnly)
+        let global = HotkeyBinding(combo: cmd1, actions: [.profile(.next)], scopeOverride: .everywhere)
+        let h = ScopeHarness(front: minecraftPID, saved: HotkeySettings(isEnabled: true, bindings: [timer, global]), variants: true)
+        let globalRegistrations = h.registrar.active.filter { $0.value.keyCode == cmd1.keyCode }
+        let shiftTimer = HotkeyCombo(keyCode: f13.keyCode, modifiers: .shift)
+        let oldVariant = try #require(h.registrar.active.first { $0.value == shiftTimer }?.key)
+        #expect(globalRegistrations.count == 4)
+        #expect(h.registrar.active.count == 8)
+        h.registrar.onPress?(oldVariant)
+        #expect(h.events == [.setTool(.crosshair, isOn: true), .startTimer])
+
+        h.frontmost.bringToFront(browserPID)
+        #expect(h.registrar.active == globalRegistrations)
+        #expect(!h.center.handleKeyDown(keyCode: f13.keyCode, modifiers: .shift, isRepeat: false))
+        h.registrar.onRelease?(oldVariant)
+        #expect(h.events == [.setTool(.crosshair, isOn: true), .startTimer, .startTimerReleased])
+        h.registrar.onPress?(global.id)
+        #expect(h.events.last == .switchProfile(.next))
+
+        h.frontmost.bringToFront(minecraftPID)
+        let newVariant = try #require(h.registrar.active.first { $0.value == shiftTimer }?.key)
+        #expect(newVariant != oldVariant)
+        h.registrar.onPress?(newVariant)
+        #expect(h.events.suffix(2) == [.setTool(.crosshair, isOn: true), .startTimer])
+        h.center.isEnabled = false
+        #expect(h.registrar.active.isEmpty)
+        #expect(h.events.last == .startTimerReleased)
+    }
+
+    @Test func scopedRegistrationStillRespectsTypingCaptureAndMenuPriority() {
+        let bareC = HotkeyCombo(keyCode: 8, modifiers: [])
+        let ctrlCmd1 = HotkeyCombo(keyCode: cmd1.keyCode, modifiers: [.control, .command])
+        let typingKey = HotkeyBinding(combo: bareC, actions: [.profile(.next)], scopeOverride: .everywhere)
+        let commandKey = HotkeyBinding(combo: cmd1, actions: [.toggle(.crosshair)], scopeOverride: .everywhere)
+        let timer = HotkeyBinding(combo: f13, actions: [.startTimer], scopeOverride: .minecraftOnly)
+        let h = ScopeHarness(saved: HotkeySettings(isEnabled: true, bindings: [typingKey, commandKey, timer]),
+                             variants: true, menuShortcuts: [ctrlCmd1])
+        #expect(h.registrar.active.count == 7)
+        #expect(!h.registrar.active.values.contains(ctrlCmd1))
+        h.center.setPaused(true, for: .typing)
+        #expect(h.registrar.active.count == 3)
+        #expect(h.registrar.active.values.allSatisfy { $0.keyCode == cmd1.keyCode })
+        #expect(!h.center.handleKeyDown(keyCode: bareC.keyCode, modifiers: .control, isRepeat: false))
+
+        h.center.setPaused(true, for: .recordingKey)
+        h.frontmost.bringToFront(minecraftPID)
+        #expect(h.registrar.active.isEmpty)
+        h.center.setPaused(false, for: .recordingKey)
+        #expect(h.registrar.active.values.contains(ctrlCmd1), "the Go menu is not in front")
+        #expect(h.registrar.active[timer.id] == f13)
+        #expect(h.registrar.active[typingKey.id] == nil)
+        h.center.setPaused(false, for: .typing)
+        #expect(h.registrar.active.count == 12)
+        h.center.setPaused(true, for: .keyRebinder)
+        #expect(h.registrar.active.isEmpty)
+    }
+
+    @Test func differentScopesDoNotPermitDuplicateCombinations() {
+        let scoped = HotkeyBinding(combo: cmd1, actions: [.toggle(.crosshair)], scopeOverride: .minecraftOnly)
+        let duplicate = HotkeyBinding(combo: cmd1, actions: [.profile(.next)], scopeOverride: .everywhere)
+        let h = ScopeHarness(front: browserPID, saved: HotkeySettings(isEnabled: true, bindings: [scoped, duplicate]))
+        #expect(h.center.status(of: duplicate.id) == .conflict(.alreadyUsedByYou(scoped.id)))
+        #expect(h.registrar.log.isEmpty, "a duplicate with a different scope cannot claim the browser shortcut")
+        h.frontmost.bringToFront(minecraftPID)
+        #expect(h.registrar.active == [scoped.id: cmd1])
+    }
+
+    @Test func typingAdviceFollowsTheBindingRatherThanTheAppDefault() {
+        let bareC = HotkeyCombo(keyCode: 8, modifiers: [])
+        let scoped = HotkeyBinding(combo: bareC, actions: [.startTimer], scopeOverride: .minecraftOnly)
+        let h = ScopeHarness(saved: HotkeySettings(isEnabled: true, bindings: [scoped], scope: .everywhere))
+        #expect(h.center.notes(for: bareC).map(\.text) == ["While hotkeys are on, Minecraft never gets C, even in chat or the seed field."])
+    }
+
     // MARK: In sTools and Minecraft, the default
 
     @Test func underTheDefaultHotkeysAreRegisteredOnlyWithSToolsOrMinecraftInFront() {
@@ -134,7 +251,7 @@ struct HotkeyScopeTests {
     @Test func registrationFollowsEveryAppSwitch() {
         let h = ScopeHarness(front: browserPID, minecraft: [minecraftPID, secondMinecraftPID])
         h.center.add(combo: cmd3, actions: [.toggle(.crosshair)])
-        #expect(h.registrar.log == ["register ⌘3", "unregister ⌘3"], "tried once with macOS while another app is in front")
+        #expect(h.registrar.log.isEmpty, "not even probed while another app is in front")
 
         for (pid, registered) in [(minecraftPID, true), (browserPID, false), (sToolsPID, true), (nil, false),
                                   (secondMinecraftPID, true), (browserPID, false)] as [(Int32?, Bool)] {

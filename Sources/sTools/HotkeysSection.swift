@@ -49,7 +49,7 @@ struct HotkeysSection: View {
         }
         // Both choices stay in view, every option at once, rather than behind menus (revision 9).
         let scopeNote = Self.scopeNote(scope: hotkeys.scope, accessibilityGranted: model.accessibilityGranted)
-        STChoiceRow("Where hotkeys work", showsRule: scopeNote == nil) {
+        STChoiceRow("Where hotkeys work by default", showsRule: scopeNote == nil) {
             STSegmented(selection: scopeBinding, options: Self.scopeOptions)
         }
         if let scopeNote {
@@ -128,12 +128,12 @@ struct HotkeysSection: View {
     /// Nil when there is nothing to say.
     static func scopeNote(scope: HotkeyScope, accessibilityGranted: Bool) -> String? {
         guard scope == .sToolsAndMinecraft, !accessibilityGranted else { return nil }
-        return "Without Accessibility, hotkeys work only in sTools."
+        return "Without Accessibility, the app default works only in sTools."
     }
 
     /// Where hotkeys work, both choices in view.
     static var scopeOptions: [STSegmentedOption<HotkeyScope>] {
-        HotkeyScope.allCases.map { STSegmentedOption($0, $0.title) }
+        HotkeyScope.appDefaults.map { STSegmentedOption($0, $0.title) }
     }
 
     /// Every key set in view, in the order the arrow keys cycle through them, each read in words by VoiceOver. While
@@ -315,9 +315,13 @@ struct HotkeyBindingRow: View {
                     .stStyle(.label)
                     .foregroundStyle(STColor.ink)
                 Spacer(minLength: 16)
-                Text(HotkeyWording.summary(binding.actions))
-                    .stStyle(.body)
-                    .foregroundStyle(theme.inkSecondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(HotkeyWording.summary(binding.actions))
+                        .stStyle(.body)
+                        .foregroundStyle(theme.inkSecondary)
+                    HotkeysCaption(Self.scopeSummary(for: binding, appDefault: model.hotkeys.scope))
+                }
+                .multilineTextAlignment(.trailing)
                 if let note = statusNote {
                     Text(note)
                         .stStyle(.caption)
@@ -327,7 +331,7 @@ struct HotkeyBindingRow: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spokenDescription)
+            .accessibilityLabel(Self.spokenDescription(for: binding, appDefault: model.hotkeys.scope, problem: statusNote))
             Button(isEditing ? "Done" : "Edit") { onToggleEdit() }
                 .buttonStyle(STButtonStyle(.quiet))
                 .accessibilityLabel(isEditing ? "Done editing \(spokenName)" : "Edit \(spokenName)")
@@ -345,9 +349,15 @@ struct HotkeyBindingRow: View {
 
     private var spokenName: String { HotkeyWording.spokenName(for: binding.combo) }
 
-    private var spokenDescription: String {
+    static func scopeSummary(for binding: HotkeyBinding, appDefault: HotkeyScope) -> String {
+        binding.scopeOverride?.title ?? "App default: \(appDefault.title)"
+    }
+
+    static func spokenDescription(for binding: HotkeyBinding, appDefault: HotkeyScope, problem: String?) -> String {
+        let spokenName = HotkeyWording.spokenName(for: binding.combo)
         let summary = HotkeyWording.spokenSummary(binding.actions)
-        let sentences = [summary.isEmpty ? spokenName : "\(spokenName): \(summary)", statusNote].compactMap { $0 }
+        let scope = "Scope: \(scopeSummary(for: binding, appDefault: appDefault))"
+        let sentences = [summary.isEmpty ? spokenName : "\(spokenName): \(summary)", scope, problem].compactMap { $0 }
         return sentences.map { $0.hasSuffix(".") ? $0 : $0 + "." }.joined(separator: " ")
     }
 }
@@ -366,6 +376,7 @@ struct HotkeyEditor: View {
     @State private var actions: Set<HotkeyAction>
     /// The Karabiner profile row's choice: nil for None.
     @State private var profile: HotkeyProfileAction?
+    @State private var scopeOverride: HotkeyScope?
     /// The tool's own hotkey a save would duplicate, with the key it would get instead: the question's subject.
     @State private var replacing: Replacement?
 
@@ -381,6 +392,7 @@ struct HotkeyEditor: View {
     struct Replacement: Equatable {
         let own: HotkeyBinding
         let combo: HotkeyCombo
+        let scope: HotkeyScopeEdit
     }
 
     init(model: AppModel, existing: HotkeyBinding?, onDone: @escaping () -> Void) {
@@ -390,6 +402,13 @@ struct HotkeyEditor: View {
         _shortcut = State(initialValue: existing?.combo.asSTShortcut)
         _actions = State(initialValue: Set(existing?.actions.filter { $0.profileAction == nil } ?? []))
         _profile = State(initialValue: existing?.profileAction)
+        _scopeOverride = State(initialValue: existing?.scopeOverride)
+    }
+
+    static let scopeLabel = "Where this hotkey works"
+
+    static var scopeOptions: [STSegmentedOption<HotkeyScope?>] {
+        [STSegmentedOption(nil, "Use app default")] + HotkeyScope.allCases.map { STSegmentedOption(Optional($0), $0.title) }
     }
 
     var body: some View {
@@ -397,7 +416,7 @@ struct HotkeyEditor: View {
             STShortcutRecorder(shortcut: $shortcut, label: "Key or combination", validate: validate)
                 .frame(maxWidth: 260)
             if let combo = shortcut?.hotkeyCombo {
-                let notes = model.hotkeys.notes(for: combo)
+                let notes = model.hotkeys.notes(for: combo, scope: scopeOverride ?? model.hotkeys.scope)
                 if !notes.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
@@ -411,6 +430,14 @@ struct HotkeyEditor: View {
                         label: HotkeyWording.actionChipsLabel)
             }
             HotkeyProfileRow(selection: $profile, profiles: model.hotkeys.advisor?.profiles ?? .withoutKeyRebinder)
+            STChoiceRow(Self.scopeLabel, showsRule: false) {
+                STSegmented(selection: $scopeOverride, options: Self.scopeOptions)
+            }
+            if scopeOverride == nil {
+                HotkeysCaption("App default: \(model.hotkeys.scope.title)")
+            } else if scopeOverride == .minecraftOnly, !model.accessibilityGranted {
+                HotkeysCaption("Minecraft-only hotkeys need Accessibility.")
+            }
             HStack(spacing: 14) {
                 Button("Save Hotkey") { save() }
                     .buttonStyle(STButtonStyle(.primary))
@@ -428,7 +455,13 @@ struct HotkeyEditor: View {
                 Button("Replace", role: .destructive) { replace(replacement) }
                 Button("Cancel", role: .cancel) {}
             },
-            message: { replacement in Text(HotkeyWording.replaceOwnKeyWarning(replacement.own, with: replacement.combo)) })
+            message: { replacement in
+                let retained = replacement.own.scopeOverride ?? existing?.scopeOverride
+                let resulting = replacement.scope.applied(to: retained)
+                let warning = HotkeyWording.replaceOwnKeyWarning(replacement.own, with: replacement.combo)
+                Text(retained == nil && resulting == nil ? warning
+                     : warning + " Scope after replacement: \(resulting?.title ?? "Use app default").")
+            })
         // The profile row lists Karabiner's profiles as they are now, read without loading karabiner.json.
         .task { await model.hotkeys.advisor?.refreshProfiles() }
     }
@@ -441,22 +474,24 @@ struct HotkeyEditor: View {
     /// Saves `combo` and `actions` (kept in the editors' order: the chips', then a profile) on `existing`, or as a new
     /// hotkey, unless that would add a second key for one action alone: then nothing changes, and that action's own
     /// hotkey comes back for the question (`HotkeyCenter.ownHotkeyReplaced(bySaving:editing:)`).
-    static func save(_ combo: HotkeyCombo, actions: Set<HotkeyAction>, existing: HotkeyBinding?, in hotkeys: HotkeyCenter) -> SaveResult {
+    static func save(_ combo: HotkeyCombo, actions: Set<HotkeyAction>, existing: HotkeyBinding?,
+                     scope: HotkeyScopeEdit = .keep, in hotkeys: HotkeyCenter) -> SaveResult {
         let ordered = HotkeyAction.pickerOrder(actions)
         if let own = hotkeys.ownHotkeyReplaced(bySaving: ordered, editing: existing?.id) { return .asksToReplace(own) }
         if let existing {
-            hotkeys.update(existing.id, combo: combo, actions: ordered)
+            hotkeys.update(existing.id, combo: combo, actions: ordered, scope: scope)
         } else {
-            hotkeys.add(combo: combo, actions: ordered)
+            hotkeys.add(combo: combo, actions: ordered, scopeOverride: scope.applied(to: nil))
         }
         return .saved
     }
 
     /// Replace: `own`, a tool's own hotkey, gets `combo`, and `existing`, the hotkey that was being edited into that
     /// tool's action, goes.
-    static func replace(_ own: HotkeyBinding, with combo: HotkeyCombo, editing existing: HotkeyBinding?, in hotkeys: HotkeyCenter) {
+    static func replace(_ own: HotkeyBinding, with combo: HotkeyCombo, editing existing: HotkeyBinding?,
+                        scope: HotkeyScopeEdit = .keep, in hotkeys: HotkeyCenter) {
         guard let action = own.actions.first else { return }
-        hotkeys.replaceOwnHotkey(for: action, with: combo, removing: existing?.id)
+        hotkeys.replaceOwnHotkey(for: action, with: combo, removing: existing?.id, scope: scope)
     }
 
     private var replaceQuestionIsShown: Binding<Bool> {
@@ -474,14 +509,15 @@ struct HotkeyEditor: View {
     private func save() {
         guard let shortcut else { return }
         let combo = shortcut.hotkeyCombo
-        switch Self.save(combo, actions: chosen, existing: existing, in: model.hotkeys) {
+        let scope: HotkeyScopeEdit = scopeOverride == existing?.scopeOverride ? .keep : .set(scopeOverride)
+        switch Self.save(combo, actions: chosen, existing: existing, scope: scope, in: model.hotkeys) {
         case .saved: onDone()
-        case .asksToReplace(let own): replacing = Replacement(own: own, combo: combo)
+        case .asksToReplace(let own): replacing = Replacement(own: own, combo: combo, scope: scope)
         }
     }
 
     private func replace(_ replacement: Replacement) {
-        Self.replace(replacement.own, with: replacement.combo, editing: existing, in: model.hotkeys)
+        Self.replace(replacement.own, with: replacement.combo, editing: existing, scope: replacement.scope, in: model.hotkeys)
         onDone()
     }
 

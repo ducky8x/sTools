@@ -50,6 +50,7 @@ extension AppModel {
         BackdropSettings.name: BackdropSettings.version,
         NBBOverlaySettings.name: NBBOverlaySettings.version,
         KeyRebinderSettings.name: KeyRebinderSettings.version,
+        LayerKeybindDraft.name: LayerKeybindDraft.version,
         RecordingOptions.name: RecordingOptions.version,
         RecordingLayout.name: RecordingLayout.version,
         TimerOverlaySettings.name: TimerOverlaySettings.version,

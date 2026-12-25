@@ -50,7 +50,7 @@ final class HotkeyViewRig {
         let probes = KarabinerProbes(appBundleExists: { true }, cliVersion: { ready ? "16.3.0" : nil }, configReadable: { true })
         let settings = SettingsStore(directory: directory.appending(path: "settings", directoryHint: .isDirectory))
         let services = ToolServices(
-            settings: settings, displays: DisplayDirectory(),
+            settings: settings, displays: DisplayDirectory(screenProvider: { [] }),
             minecraft: MinecraftLocator(source: StaticMinecraftWindowSource()),
             permissions: PermissionCenter(prober: GrantsEverything(), openURL: { _ in }))
         controller = KeyRebinderController(
@@ -164,6 +164,22 @@ struct KeyCapHotkeyMarkTests {
         let without = cap(state)
         state.hotkey = .working
         #expect(cap(state) != without)
+    }
+
+    @Test func halfHeightArrowsShowDraftOutputs() {
+        let layout = KeyboardLayout(shape: .ansi, formFactor: .laptop)
+        let geometry = BoardGeometry(keyboardOnly: layout, width: 680)
+        #expect(!geometry.includesMouse)
+        #expect(geometry.size.width == 680)
+        func draw(_ output: String, inherited: Bool) -> Data {
+            let board = KeyboardBoard(layout: layout, geometry: geometry, state: { event in
+                event == .key("up_arrow") ? KeyCapState(output: output, isInherited: inherited) : KeyCapState()
+            }, arcTarget: { _ in nil }, describe: { _ in "" }, onSelect: nil)
+            return png(board, size: geometry.size)
+        }
+        let local = draw("A", inherited: false)
+        #expect(local != draw("B", inherited: false))
+        #expect(local != draw("A", inherited: true))
     }
 
     @Test func aHalfHeightArrowCarriesTheRing() {

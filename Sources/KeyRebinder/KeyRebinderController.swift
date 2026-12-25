@@ -3,7 +3,7 @@ import Observation
 import STPlatform
 
 /// Owns the Key Rebinder's state: Karabiner's status and file, the profile and scope being edited, Minecraft's
-/// keybinds, the checker's findings and the key tester. Every write goes through `KarabinerConfigStore`'s
+/// keybinds, the checker, key tester and draft editor. Karabiner edits go through `KarabinerConfigStore`'s
 /// write-safety steps (spec 5.5.3).
 @MainActor
 @Observable
@@ -623,6 +623,7 @@ public final class KeyRebinderController {
     /// key on the diagram. `isBusy` is true while a text field or sheet has the keyboard, and a key the host takes
     /// (`hostTakesKey`) counts as one too. Returns true when the press was used, so the window doesn't also beep at it.
     func handle(_ press: KeyPress, commandHeld: Bool, isBusy: Bool) -> Bool {
+        guard layerEditor == nil else { return false }
         let isBusy = isBusy || hostTakesKey?(press.event) == true
         let isKey = if case .key = press.event { true } else { false }
         if isTesting {
@@ -644,6 +645,26 @@ public final class KeyRebinderController {
         guard let key = layout.keys.first(where: { KeyTable.shared.canonical($0.event) == physical }) else { return false }
         selectedKey = key.event
         return true
+    }
+
+    // MARK: Layer keybinds
+
+    private(set) var layerEditor: LayerKeybindEditor?
+
+    var canOpenLayerEditor: Bool {
+        layerEditor == nil && pendingEdit == nil && !isBusy && !isTesting && !isCapturingOutput && layout != nil
+    }
+
+    func openLayerEditor() {
+        guard canOpenLayerEditor, let layout else { return }
+        // Read again on every visit so an import between visits wins.
+        let profile = hasLoadedConfig ? currentProfile : nil
+        layerEditor = LayerKeybindEditor(keyboard: layout, store: services.settings,
+                                        profile: profile, baseline: profile == nil ? [:] : derived.bindings)
+    }
+
+    func closeLayerEditor() {
+        layerEditor = nil
     }
 
     // MARK: Layout, scope and reset
