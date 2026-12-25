@@ -60,10 +60,13 @@ extension KeyRebinderController {
     /// What the Hotkeys page has set for every hotkey, for the key panel's Hotkeys part: "Hotkeys work in sTools and
     /// Minecraft · Key set: ⌘1–⌘5", or only in sTools while Accessibility is missing, as the Hotkeys page says. Nil
     /// without a hotkey list.
-    public var hotkeyWhereLine: String? {
+    public var hotkeyWhereLine: String? { hotkeyWhereLine(for: nil) }
+
+    func hotkeyWhereLine(for scope: HotkeyScope?) -> String? {
         let accessibilityGranted = services.permissions.status(.accessibility) == .granted
         return hotkeyCenter.map {
-            HotkeyWording.whereAndKeySet(scope: $0.scope, keySet: $0.keySet, accessibilityGranted: accessibilityGranted)
+            HotkeyWording.whereAndKeySet(scope: scope ?? $0.scope, keySet: $0.keySet,
+                                         accessibilityGranted: accessibilityGranted, forBinding: scope != nil)
         }
     }
 
