@@ -88,7 +88,7 @@ private final class ScopeHarness {
                               initialFrontApp: .other,
                               handler: { sink?($0) })
         watcher = HotkeyFrontAppWatcher(center: center, frontmost: frontmost, minecraft: locator, ownProcessID: sToolsPID,
-                                        isRunning: { [processes] in processes.running.contains($0) })
+                                        isRunning: { [processes] in processes.running.contains($0) }, hasAccessibility: { true })
         sink = { [unowned self] in events.append(contentsOf: $0) }
         watcher.start()
     }
