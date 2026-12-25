@@ -78,13 +78,13 @@ enum SidebarDensity: Sendable {
     }
 
     /// Above and below the name of Home, Hotkeys and Settings.
-    var navPadding: CGFloat { self == .regular ? 7 : 4 }
+    var navPadding: CGFloat { self == .regular ? 5 : 2 }
     /// Above a tool's name and below its status.
-    var toolPadding: CGFloat { self == .regular ? 6 : 3 }
+    var toolPadding: CGFloat { self == .regular ? 4 : 1 }
     /// Under the wordmark.
-    var wordmarkGap: CGFloat { self == .regular ? 8 : 2 }
+    var wordmarkGap: CGFloat { self == .regular ? 6 : 2 }
     /// Between Hotkeys and the first tool, and the least between the last tool and Settings.
-    var groupGap: CGFloat { self == .regular ? 8 : 4 }
+    var groupGap: CGFloat { self == .regular ? 6 : 4 }
     /// Under Settings.
     var bottomPadding: CGFloat { self == .regular ? 12 : 8 }
 }
