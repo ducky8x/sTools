@@ -63,8 +63,10 @@ extension AppModel {
 
     @discardableResult
     func importSettings(from url: URL) async throws -> SettingsBackup.ImportReport {
+        try Task.checkCancellation()
         let report = try await SettingsBackup(directory: settings.directory, store: settings)
             .importSettings(from: url, knownVersions: Self.knownSettingsVersions)
+        hotkeys.reloadAfterImport(report)
         reloadAppearance()
         return report
     }

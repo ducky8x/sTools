@@ -110,6 +110,27 @@ private let f13 = HotkeyCombo(keyCode: 105, modifiers: [])
 @Suite("HotkeyCenter")
 @MainActor
 struct HotkeyCenterTests {
+    @Test func importingOnlyHeldModifiersReleasesTheRemovedVariantOnce() async throws {
+        let timer = HotkeyBinding(combo: f13, actions: [.startTimer])
+        let h = await Harness(preload: HotkeySettings(isEnabled: true, bindings: [timer]))
+        h.center.alsoFiresWithShiftOrControl = true
+        let shift = HotkeyCombo(keyCode: f13.keyCode, modifiers: .shift)
+        let variant = try #require(h.registrar.active.first { $0.value == shift }?.key)
+        h.registrar.press(variant)
+        #expect(h.events == [.startTimer])
+
+        let file = h.directory.appending(path: "modifiers.stools-settings")
+        let backup = #"{"format":1,"app":"sTools","documents":{"hotkeyHeldModifiers":{"version":1,"value":{"alsoFiresWithShiftOrControl":false}}}}"#
+        try Data(backup.utf8).write(to: file)
+        let report = try await SettingsBackup(directory: h.directory, store: h.store).importSettings(
+            from: file, knownVersions: [HotkeyHeldModifierSettings.name: HotkeyHeldModifierSettings.version])
+        h.center.reloadAfterImport(report)
+        #expect(h.registrar.active == [timer.id: f13])
+        #expect(h.events == [.startTimer, .startTimerReleased])
+        h.registrar.release(variant)
+        #expect(h.events == [.startTimer, .startTimerReleased])
+    }
+
     @Test func startsDisabledWithNothingRegistered() async {
         let h = await Harness()
         #expect(h.center.isEnabled == false)
