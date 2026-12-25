@@ -162,17 +162,32 @@ public final class HotkeyCenter {
         self.menuShortcuts = menuShortcuts
         self.frontApp = initialFrontApp
         self.handler = handler
-        self.settings = store.load(HotkeySettings.self)
+        self.settings = Self.loadSettings(from: store)
         // Its own file, which nothing writes until the option is changed.
         self.heldModifiers = store.load(HotkeyHeldModifierSettings.self)
+        registrar.onPress = { [weak self] id in self?.handlePress(id) }
+        registrar.onRelease = { [weak self] id in self?.handleRelease(id) }
+        synchronize()
+    }
+
+    private static func loadSettings(from store: SettingsStore) -> HotkeySettings {
+        let settings = store.load(HotkeySettings.self)
         // A file from an earlier version was upgraded as it loaded (an empty version 1 list becomes ⌘1–⌘5 in sidebar
         // order, and build 449's version 2 list goes back to ducky's keys; any other list is kept as it is): writing it
         // back makes that happen once.
         if let stored = store.storedVersion(HotkeySettings.self), stored < HotkeySettings.version {
             store.save(settings)
         }
-        registrar.onPress = { [weak self] id in self?.handlePress(id) }
-        registrar.onRelease = { [weak self] id in self?.handleRelease(id) }
+        return settings
+    }
+
+    /// Reconcile once with both imported documents in place. A skipped or absent document stays as it was.
+    public func reloadAfterImport(_ report: SettingsBackup.ImportReport) {
+        let hasSettings = report.documents.contains(.init(name: HotkeySettings.name, outcome: .applied))
+        let hasModifiers = report.documents.contains(.init(name: HotkeyHeldModifierSettings.name, outcome: .applied))
+        guard hasSettings || hasModifiers else { return }
+        if hasSettings { settings = Self.loadSettings(from: store) }
+        if hasModifiers { heldModifiers = store.load(HotkeyHeldModifierSettings.self) }
         synchronize()
     }
 
