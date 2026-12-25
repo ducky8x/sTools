@@ -29,6 +29,7 @@ extension AppModel {
     func setTool(_ tool: ToolID, on: Bool) {
         guard on != isOn(tool) else { return }
         if on && !canSwitch(tool) { return }
+        priorToolStates[tool] = nil
         toolIsOn[tool] = on
         controllers[tool]?.setEnabled(on)
         updateToolPolling()

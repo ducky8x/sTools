@@ -9,7 +9,7 @@ struct ProcessSession {
 
     enum Event { case start, end }
 
-    private var games: Set<Game> = []
+    private(set) var games: Set<Game> = []
     private var hasBaseline = false
     private var startedHere = false
 

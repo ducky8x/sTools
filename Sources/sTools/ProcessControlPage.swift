@@ -8,14 +8,19 @@ struct ProcessControlPage: View {
     @Environment(\.stWindowIsVisible) private var visible
     @State private var snapshot: ProcessControlSampler.Snapshot?
 
-    init(initial: ProcessControlSampler.Snapshot? = nil) {
+    let model: AppModel
+
+    init(model: AppModel, initial: ProcessControlSampler.Snapshot? = nil) {
+        self.model = model
         _snapshot = State(initialValue: initial)
     }
 
     var body: some View {
         PageContainer {
-            STPageHeader(title: "Process Control", tagline: "CPU and memory use on this Mac.") { EmptyView() }
+            STPageHeader(title: "Process Control", tagline: "Manage tools for Minecraft and check Mac usage.") { EmptyView() }
             VStack(alignment: .leading, spacing: 14) {
+                sessionTools
+                Divider()
                 PageSectionTitle("This Mac")
                 metric("CPU", percent(snapshot?.cpuFraction))
                 metric("Memory used", bytes(snapshot?.memory?.used))
@@ -64,6 +69,35 @@ struct ProcessControlPage: View {
                 snapshot = next
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
+        }
+    }
+
+    private var sessionTools: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PageSectionTitle("When Minecraft starts")
+            note("After the last game quits, sTools restores the switches it changed. Your manual changes take priority.")
+            ForEach(ToolID.allCases.filter(\.hasSwitch)) { tool in
+                HStack {
+                    Text(tool.title).stStyle(.body).foregroundStyle(STColor.ink)
+                    Spacer()
+                    Picker(tool.title, selection: Binding(
+                        get: { model.processRules[tool] },
+                        set: { model.changeProcessRule(tool, to: $0) }
+                    )) {
+                        ForEach(ProcessControlRules.Action.allCases, id: \.self) { action in
+                            Text(action.rawValue).tag(action)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 134)
+                }
+            }
+            note("Turning on the timer or recorder only arms it. Active countdowns and recordings stay on.")
+            if !model.accessibilityGranted {
+                note("Allow Accessibility to detect Minecraft sessions.")
+            }
+            if let result = model.lastProcessResult { note(result) }
         }
     }
 

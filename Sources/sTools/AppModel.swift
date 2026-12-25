@@ -26,6 +26,11 @@ final class AppModel {
     /// Where the next page shown should scroll to; the page clears it once it has.
     var pendingPageAnchor: PageAnchor?
     var appearance: AppearanceSettings
+    @ObservationIgnored var processWatcher: Task<Void, Never>?
+    @ObservationIgnored var monitorsProcessRules = false
+    var processRules: ProcessControlRules
+    var lastProcessResult: String?
+    @ObservationIgnored var priorToolStates: [ToolID: Bool] = [:]
     var general: GeneralSettings
     var updates: UpdateSettings
     var toolIsOn: [ToolID: Bool] = [:]
@@ -115,6 +120,7 @@ final class AppModel {
         let loaded = services.settings.load(AppearanceSettings.self)
         loaded.apply(to: theme)
         appearance = AppearanceSettings(theme: theme)
+        processRules = services.settings.load(ProcessControlRules.self)
         general = services.settings.load(GeneralSettings.self)
         updates = services.settings.load(UpdateSettings.self)
         wasAccessibilityGranted = services.permissions.status(.accessibility) == .granted
@@ -176,6 +182,8 @@ final class AppModel {
         frontApp.start()
         hotkeyFrontApp = frontApp
         restoreToolsIfNeeded()
+        monitorsProcessRules = true
+        updateProcessWatcher()
         systemMotion = SystemMotionWatcher(theme: theme)
     }
 
