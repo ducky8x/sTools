@@ -1,3 +1,4 @@
+import Foundation
 import STPlatform
 
 struct KeybindLayer: Codable, Equatable, Sendable {
@@ -51,6 +52,47 @@ public struct LayerKeybindDraft: SettingsDocument {
         }
         bindings.removeAll { $0.layer == layer && $0.input == input }
         if let replacement { bindings.append(replacement) }
+    }
+
+    private enum MinecraftExportError: LocalizedError {
+        case unsupported(KeybindLayer, String, String)
+        case duplicate(KeybindLayer, String)
+
+        var errorDescription: String? {
+            switch self {
+            case let .unsupported(layer, input, output):
+                "\(layer.title): \(input) → \(output) can’t be exported. Use only letters a–z for both keys."
+            case let .duplicate(layer, input):
+                "\(layer.title) has more than one output for \(input). Reset that key and choose one output."
+            }
+        }
+    }
+
+    func minecraftLayout() throws -> Data {
+        func isLetter(_ code: String) -> Bool {
+            code.utf8.count == 1 && code.utf8.allSatisfy { (97...122).contains($0) }
+        }
+        // At most 26 unique inputs per layer across six layers, well below 8192 bytes.
+        var text = "stools-minecraft-layers-v1\n"
+        for mode in KeybindLayer.Mode.allCases {
+            for modifier in KeybindLayer.Modifier.allCases {
+                let layer = KeybindLayer(mode: mode, modifier: modifier)
+                let rows = bindings.filter { $0.layer == layer }.sorted { $0.input.rawValue < $1.input.rawValue }
+                var seen = Set<String>()
+                for row in rows {
+                    let input = row.input.rawValue
+                    let output = row.output.rawValue
+                    guard isLetter(input), isLetter(output) else {
+                        throw MinecraftExportError.unsupported(layer, input, output)
+                    }
+                    guard seen.insert(input).inserted else {
+                        throw MinecraftExportError.duplicate(layer, input)
+                    }
+                    text += "\(mode.rawValue)\t\(modifier.rawValue)\t\(input)\t\(output)\n"
+                }
+            }
+        }
+        return Data(text.utf8)
     }
 
     struct Output: Equatable {

@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import STPlatform
 
@@ -49,6 +50,12 @@ final class LayerKeybindEditor {
         let previous = draft
         draft.set(key, for: selectedKey, in: layer)
         if draft != previous { store.save(draft) }
+    }
+
+    func exportMinecraftLayout(chooseDestination: (String) -> URL?) throws {
+        let data = try draft.minecraftLayout()
+        guard let destination = chooseDestination("sTools-minecraft-layers.tsv") else { return }
+        try data.write(to: destination, options: .atomic)
     }
 
     struct Output {

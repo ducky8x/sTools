@@ -3,6 +3,13 @@ import Testing
 @testable import KeyRebinder
 
 struct LayerKeybindDraftTests {
+    @Test func minecraftExportRejectsDuplicateInputsInImportedLayer() throws {
+        let row = #"{"layer":{"mode":"menus","modifier":"shift"},"input":"a","output":"b"}"#
+        let json = #"{"bindings":[\#(row),\#(row)]}"#
+        let draft = try JSONDecoder().decode(LayerKeybindDraft.self, from: Data(json.utf8))
+        #expect(throws: (any Error).self) { try draft.minecraftLayout() }
+    }
+
     @Test func eachOfSixLayersKeepsItsOwnOutput() throws {
         let layers = KeybindLayer.Mode.allCases.flatMap { mode in
             KeybindLayer.Modifier.allCases.map { KeybindLayer(mode: mode, modifier: $0) }

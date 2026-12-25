@@ -6,6 +6,84 @@ import Testing
 
 @MainActor
 struct LayerKeybindViewTests {
+    @Test func minecraftExportWritesOnlySavedOverridesToChosenFile() async throws {
+        let rig = try HotkeyViewRig(config: HotkeyViewRig.profile([("e", "r")]), connected: false)
+        defer { rig.remove() }
+        let controller = rig.controller
+        await controller.refresh()
+        controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        controller.openLayerEditor()
+        let editor = try #require(controller.layerEditor)
+        editor.select(.key("q"))
+        editor.layer = .init(mode: .menus, modifier: .option)
+        editor.setOutput(.key("z"))
+        editor.layer = .init(modifier: .shift)
+        editor.setOutput(.key("q"))
+        editor.layer = .init()
+        editor.setOutput(.key("w"))
+        editor.select(.key("a"))
+        editor.setOutput(.key("b"))
+        controller.closeLayerEditor()
+        controller.openLayerEditor()
+        let reopened = try #require(controller.layerEditor)
+        #expect(reopened.output(for: .key("e")).key == .key("r"))
+        let destination = rig.directory.appending(path: "chosen.tsv")
+        try reopened.exportMinecraftLayout { name in
+            #expect(name == "sTools-minecraft-layers.tsv")
+            return destination
+        }
+        let expected = """
+        stools-minecraft-layers-v1
+        game\tnormal\ta\tb
+        game\tnormal\tq\tw
+        game\tshift\tq\tq
+        menus\toption\tq\tz
+        """ + "\n"
+        #expect(try Data(contentsOf: destination) == Data(expected.utf8))
+    }
+
+    @Test func minecraftExportHandlesCancellationAndWriteFailure() throws {
+        let rig = try HotkeyViewRig(config: nil, connected: false)
+        defer { rig.remove() }
+        rig.controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        rig.controller.openLayerEditor()
+        let editor = try #require(rig.controller.layerEditor)
+        let before = try FileManager.default.contentsOfDirectory(atPath: rig.directory.path).sorted()
+        try editor.exportMinecraftLayout { _ in nil }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: rig.directory.path).sorted() == before)
+        let missing = rig.directory.appending(path: "missing/layout.tsv")
+        #expect(throws: CocoaError.self) { try editor.exportMinecraftLayout { _ in missing } }
+        #expect(!FileManager.default.fileExists(atPath: missing.path))
+    }
+
+    @Test func minecraftExportRejectsNonlettersBeforeOpeningSavePanel() async throws {
+        let rig = try HotkeyViewRig(config: nil, connected: false)
+        defer { rig.remove() }
+        await rig.controller.refresh()
+        rig.controller.chooseLayout(shape: .ansi, formFactor: .laptop)
+        rig.controller.openLayerEditor()
+        let editor = try #require(rig.controller.layerEditor)
+        editor.select(.key("a"))
+        editor.setOutput(.key("b"))
+        editor.layer = .init(mode: .menus, modifier: .option)
+        for (input, output) in [("q", "f3"), ("delete_or_backspace", "q")] {
+            editor.select(.key(input))
+            editor.setOutput(.key(output))
+            do {
+                try editor.exportMinecraftLayout { _ in
+                    Issue.record("Asked for a destination for an unsupported draft")
+                    return nil
+                }
+                Issue.record("Expected export to fail")
+            } catch {
+                #expect(error.localizedDescription.contains("a–z"))
+                #expect(error.localizedDescription.contains(editor.layer.title))
+            }
+            #expect(editor.output(for: .key(input)).key == .key(output))
+            editor.setOutput(nil)
+        }
+    }
+
     @Test(arguments: [680, 760])
     func layerInspectorFitsAndReflectsTheSelectedKey(windowWidth: Int) async throws {
         STFont.register()

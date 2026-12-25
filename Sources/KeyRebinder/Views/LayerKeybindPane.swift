@@ -1,5 +1,7 @@
+import AppKit
 import STDesign
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LayerKeybindPane: View {
     @Bindable var editor: LayerKeybindEditor
@@ -7,6 +9,7 @@ struct LayerKeybindPane: View {
     @Environment(\.stTheme) private var theme
     @State private var boardWidth: CGFloat = 0
     @State private var showsPicker = false
+    @State private var exportError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -53,6 +56,35 @@ struct LayerKeybindPane: View {
             if let key = editor.selectedKey {
                 inspector(for: key).frame(maxWidth: 640, alignment: .leading)
             }
+            VStack(alignment: .leading, spacing: 8) {
+                Button("Export Minecraft Layout…", action: exportMinecraftLayout)
+                    .buttonStyle(STButtonStyle(.secondary))
+                    .accessibilityHint("Choose where to save overrides from all six layers.")
+                Text("The experimental Minecraft prototype accepts only letters a–z. Exporting doesn’t activate this draft system-wide. If Karabiner is active, Minecraft receives its output instead of the physical key.")
+                    .stStyle(.body).foregroundStyle(theme.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .alert("Couldn’t export Minecraft layout", isPresented: Binding(
+                get: { exportError != nil }, set: { if !$0 { exportError = nil } }
+            )) {
+                Button("OK") { exportError = nil }
+            } message: {
+                Text(exportError ?? "")
+            }
+        }
+    }
+
+    private func exportMinecraftLayout() {
+        do {
+            try editor.exportMinecraftLayout { name in
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = name
+                panel.allowedContentTypes = [.tabSeparatedText]
+                return panel.runModal() == .OK ? panel.url : nil
+            }
+        } catch {
+            exportError = error.localizedDescription
         }
     }
 
