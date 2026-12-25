@@ -13,6 +13,15 @@ struct LaunchProcessUsageTests {
         #expect(LaunchProcessUsage.process(pid: -1) == nil)
     }
 
+    @Test func memoryCountsFreeAndInactivePagesOnce() throws {
+        let sample = try #require(LaunchProcessUsage.memory())
+        #expect(sample.used + sample.available == LaunchProcessUsage.physicalMemoryBytes)
+        let fixed = try #require(LaunchProcessUsage.Memory(total: 40960, free: 1, inactive: 2, pageSize: 4096))
+        #expect(fixed.available == 12288)
+        #expect(fixed.used == 28672)
+        #expect(LaunchProcessUsage.Memory(total: 4096, free: 1, inactive: 1, pageSize: 4096) == nil)
+    }
+
     @Test func calculatesCPUFromComparableSamples() {
         let older = LaunchProcessUsage.CPU(busy: 10, idle: 20)
         let newer = LaunchProcessUsage.CPU(busy: 20, idle: 50)
