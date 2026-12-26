@@ -5,8 +5,18 @@ import TimerOverlay
 
 struct ProcessControlRules: SettingsDocument {
     static let name = "processControl"
-    static let version = 1
+    static let version = 2
     static let defaultValue = ProcessControlRules()
+
+    // The old switch explicitly promised that it would not start recording.
+    static func migrate(from oldVersion: Int, _ raw: [String: Any]) throws -> [String: Any] {
+        guard oldVersion == 1, var tools = raw["tools"] as? [String: String],
+              tools[ToolID.screenRecording.rawValue] == Action.enable.rawValue else { return raw }
+        var updated = raw
+        tools[ToolID.screenRecording.rawValue] = nil
+        updated["tools"] = tools
+        return updated
+    }
 
     enum Action: String, Codable, CaseIterable {
         case unchanged = "Leave as is"
@@ -72,6 +82,11 @@ extension AppModel {
                 target = original
             }
             let original = isOn(tool)
+            if event == .start && target, let result = startSessionRun(tool) {
+                if !original && isOn(tool) { priorToolStates[tool] = false }
+                messages.append(result)
+                continue
+            }
             guard target != original else {
                 messages.append("\(tool.title) was already \(target ? "on" : "off").")
                 continue
@@ -101,6 +116,24 @@ extension AppModel {
             ninjabrainStartup.start(processRules.ninjabrain, report: report)
             sessionApps.start(rules, in: sessionWorkspace, report: report)
         }
+    }
+
+    // Restoring switches at session end must never start a countdown or recording.
+    private func startSessionRun(_ tool: ToolID) -> String? {
+        if tool == .timerOverlay, let timerOverlay {
+            guard timerOverlay.phase == .idle else { return "Timer Overlay was already busy." }
+            let started = timerOverlay.isEnabled ? timerOverlay.start() : timerOverlay.startFromSwitch()
+            return started ? "Timer started." : "Timer Overlay needs Accessibility."
+        }
+        if tool == .screenRecording, let recorder = controller(for: tool, as: ScreenRecordingController.self) {
+            guard recorder.phase == .idle else { return "Screen Recording was already busy." }
+            // A restored switch can be on with no recording in progress.
+            let press = recorder.toggleRecording()
+            let effects = [press].compactMap(HotkeyConfirmation.recordingEffect)
+            confirm(effects)
+            return effects.isEmpty ? "Recording requested." : HotkeyConfirmation.summary(effects)
+        }
+        return nil
     }
 
     private func isBusyForProcessControl(_ tool: ToolID) -> Bool {

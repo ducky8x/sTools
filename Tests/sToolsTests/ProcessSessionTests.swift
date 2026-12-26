@@ -1,4 +1,5 @@
 import Foundation
+import STPlatform
 import Testing
 @testable import sTools
 
@@ -85,9 +86,46 @@ extension ProcessControlRuleTests {
         #expect(rules[.keyRebinder] == .unchanged)
         #expect(rules[.timerOverlay] == .enable)
         h.model.applySession(.start)
-        #expect(h.timer.status == .ready)
+        #expect(h.timer.phase == .counting)
+        #expect(h.timerFakes.presenter.popIns.count == 1)
         h.model.applySession(.end)
+        #expect(h.timer.phase == .counting)
+    }
+
+    @Test func aRestoredTimerStartsOnceAndKeepsItsPause() {
+        let h = Harness()
+        h.model.setTool(.timerOverlay, on: true)
+        h.model.changeProcessRule(.timerOverlay, to: .enable)
+        h.model.applySession(.start)
+        #expect(h.timer.phase == .counting)
+        h.timer.pause()
+        h.model.applySession(.end)
+        h.model.applySession(.start)
+        #expect(h.timer.phase == .paused)
+        #expect(h.timerFakes.presenter.popIns.count == 1)
+    }
+
+    @Test func restoringAnIdleTimerDoesNotStartIt() {
+        let h = Harness()
+        h.model.setTool(.timerOverlay, on: true)
+        h.model.changeProcessRule(.timerOverlay, to: .disable)
+        h.model.applySession(.start)
         #expect(h.timer.status == .off)
+        h.model.applySession(.end)
+        #expect(h.timer.status == .ready)
+    }
+
+    @Test func oldRecordingRulesNeedNewConsent() throws {
+        let h = Harness()
+        try FileManager.default.createDirectory(at: h.directory, withIntermediateDirectories: true)
+        let old = """
+        {"version":1,"value":{"tools":{"screenRecording":"Turn on","timerOverlay":"Turn on","crosshair":"Turn off"}}}
+        """
+        try Data(old.utf8).write(to: h.directory.appending(path: "processControl.json"))
+        let rules = SettingsStore(directory: h.directory).load(ProcessControlRules.self)
+        #expect(rules[.screenRecording] == .unchanged)
+        #expect(rules[.timerOverlay] == .enable)
+        #expect(rules[.crosshair] == .disable)
     }
 
     @Test func missingAccessibilityLeavesSwitchesAlone() {
