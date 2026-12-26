@@ -54,17 +54,21 @@ enum STChipsLogic {
 public struct STChipStyle: ButtonStyle {
     let isSelected: Bool
 
-    public init(isSelected: Bool) {
+    let compact: Bool
+
+    public init(isSelected: Bool, compact: Bool = false) {
+        self.compact = compact
         self.isSelected = isSelected
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        STChipBody(isSelected: isSelected, configuration: configuration)
+        STChipBody(isSelected: isSelected, compact: compact, configuration: configuration)
     }
 }
 
 private struct STChipBody: View {
     let isSelected: Bool
+    let compact: Bool
     let configuration: ButtonStyleConfiguration
 
     @Environment(\.stTheme) private var theme
@@ -75,8 +79,8 @@ private struct STChipBody: View {
         configuration.label
             .stStyle(.label)
             .foregroundStyle(isSelected ? STColor.background : STColor.ink)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, compact ? 6 : 10)
+            .padding(.vertical, compact ? 1 : 6)
             .background(isSelected ? theme.accent : STColor.surface, in: Capsule())
             .overlay(Capsule().stroke(theme.stroke, lineWidth: isSelected ? 0 : 1))
             .overlay {

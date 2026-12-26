@@ -14,6 +14,19 @@ struct CrosshairPointerArtTests {
         return (CrosshairPointerArt.cursor(sprite: sprite, click: click, displayScale: scale), sprite)
     }
 
+    @Test(arguments: [1, 2])
+    func overlayOffsetsNeverShiftMenuClicks(scale: Int) {
+        var settings = CrosshairSettings.defaultValue
+        let (original, sprite) = cursor(settings, scale: scale)
+        let center = CGPoint(x: (CGFloat(sprite.hot.x) + 0.5) / CGFloat(scale),
+                             y: (CGFloat(sprite.hot.y) + 0.5) / CGFloat(scale))
+        #expect(original.hotSpot == center)
+        settings.offsetX = 73
+        settings.offsetY = -82
+        let (shifted, _) = cursor(settings, scale: scale)
+        #expect(shifted.hotSpot == center)
+    }
+
     /// At 1x the sprite's pixels are points, and the 1× image is the sprite itself.
     @Test func atOneXThePointerIsTheSprite() {
         let (cursor, sprite) = cursor(.defaultValue, scale: 1)

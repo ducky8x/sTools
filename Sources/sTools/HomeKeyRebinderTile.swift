@@ -154,7 +154,7 @@ struct HomeKeyRebinderTile: View {
     private var chips: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                STFlowLayout(spacing: 6) {
+                STFlowLayout(spacing: chipsRoom < 70 ? 4 : 6) {
                     ForEach(profiles, id: \.self) { name in
                         chip(name)
                             .id(name)
@@ -192,7 +192,7 @@ struct HomeKeyRebinderTile: View {
 
     private func chip(_ name: String) -> some View {
         HomeProfileChip(
-            name: name, shown: HomeProfileChip.shownName(of: name, among: profiles),
+            compact: chipsRoom < 70, name: name, shown: HomeProfileChip.shownName(of: name, among: profiles),
             tight: HomeProfileChip.shownName(of: name, among: profiles, wordsBefore: 0), isCurrent: name == current,
             key: profileKey(for: name).map { own in
                 HomeProfileChip.Key(display: own.combo.displayString, isDimmed: !hotkeys.isEnabled, problem: keyProblem(for: name))
@@ -369,6 +369,7 @@ struct HomeKeyRebinderTile: View {
 /// whole. Its menu's Set Key… listens for the profile's new key in place, ringed in the accent until a key, Esc or a
 /// click ends it (red while it refuses a key), and Remove Key clears it.
 struct HomeProfileChip: View {
+    let compact: Bool
     /// The profile's key as the legend draws it.
     struct Key: Equatable {
         var display: String
@@ -441,7 +442,7 @@ struct HomeProfileChip: View {
                 nameText(tight)
             }
         }
-        .buttonStyle(STChipStyle(isSelected: isCurrent))
+        .buttonStyle(STChipStyle(isSelected: isCurrent, compact: compact))
         .overlay {
             Capsule()
                 .stroke(activity == .listening ? theme.accentStroke : STColor.danger, lineWidth: 1.5)

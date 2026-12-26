@@ -72,6 +72,8 @@ struct SettingsPage: View {
                         .buttonStyle(STButtonStyle(.secondary))
                 }
             }
+            Text("Process Control rules stay on this Mac and aren’t included in settings files.")
+                .stStyle(.caption).foregroundStyle(STColor.inkSecondary)
             if let dataMessage {
                 Text(dataMessage).stStyle(.caption).foregroundStyle(STColor.inkSecondary).padding(.top, 4)
             }

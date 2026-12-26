@@ -27,6 +27,7 @@ struct PageArea: View {
         switch model.route {
         case .home: HomePage(model: model)
         case .hotkeys: HotkeysPage(model: model)
+        case .processControl: ProcessControlPage(model: model)
         case .settings: SettingsPage(model: model)
         case .tool(let tool): ToolPage(model: model, tool: tool)
         }
