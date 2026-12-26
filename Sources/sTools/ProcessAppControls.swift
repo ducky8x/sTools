@@ -15,6 +15,7 @@ struct ProcessAppControls: View {
                 PageSectionTitle("Apps")
                 Spacer()
                 Button("Add App…", action: choose)
+                    .buttonStyle(STButtonStyle(.secondary))
             }
             Text("Open apps with Minecraft or watch their usage here. Only copies opened by sTools can close automatically.")
                 .stStyle(.caption).foregroundStyle(theme.inkSecondary)
@@ -25,11 +26,12 @@ struct ProcessAppControls: View {
                         Text(app.name).stStyle(.body).lineLimit(1).help(app.id)
                         Spacer()
                         Button("Remove") { model.editSessionApps(rules.filter { $0.id != app.id }) }
+                            .buttonStyle(STButtonStyle(.quiet))
                             .accessibilityLabel("Remove \(app.name)")
                     }
-                    Toggle("Open when Minecraft starts", isOn: binding(app, \.openOnStart))
+                    appSwitch("Open when Minecraft starts", app, \.openOnStart)
                     if app.openOnStart {
-                        Toggle("Close after the last game quits", isOn: binding(app, \.closeOnExit))
+                        appSwitch("Close after the last game quits", app, \.closeOnExit)
                     }
                     limit("CPU warning", app, \.cpuLimit, [25, 50, 75, 100, 150, 200, 400], "%")
                     limit("Memory warning", app, \.memoryLimit, [1, 2, 4, 8, 16, 32], " GB")
@@ -44,16 +46,33 @@ struct ProcessAppControls: View {
         }
     }
 
+    private func appSwitch(_ title: String, _ app: SessionAppRule, _ key: WritableKeyPath<SessionAppRule, Bool>) -> some View {
+        HStack {
+            Text(title).stStyle(.body).accessibilityHidden(true)
+            Spacer()
+            STSwitch(isOn: binding(app, key), label: "\(app.name), \(title)")
+        }
+    }
+
     private func limit(_ title: String, _ app: SessionAppRule, _ key: WritableKeyPath<SessionAppRule, Int?>,
                        _ choices: [Int], _ unit: String) -> some View {
-        HStack {
-            Text(title).stStyle(.caption)
+        let selection = binding(app, key)
+        let current = selection.wrappedValue.map { "\($0)\(unit)" } ?? "Off"
+        return HStack {
+            Text(title).stStyle(.caption).accessibilityHidden(true)
             Spacer()
-            Picker(title, selection: binding(app, key)) {
-                Text("Off").tag(Int?.none)
-                ForEach(choices, id: \.self) { value in Text("\(value)\(unit)").tag(Optional(value)) }
+            Menu {
+                Picker(title, selection: selection) {
+                    Text("Off").tag(Int?.none)
+                    ForEach(choices, id: \.self) { value in Text("\(value)\(unit)").tag(Optional(value)) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                STMenuLabel(current)
             }
-            .labelsHidden().pickerStyle(.menu).frame(width: 112)
+            .stMenuStyle()
+            .accessibilityLabel("\(app.name), \(title)")
+            .accessibilityValue(current)
         }
     }
 

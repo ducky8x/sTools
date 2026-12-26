@@ -6,6 +6,7 @@ import SwiftUI
 struct ProcessControlPage: View {
     @Environment(\.stTheme) private var theme
     @Environment(\.stWindowIsVisible) private var visible
+    @State private var order = RunningAppOrder()
     @State private var snapshot: ProcessControlSampler.Snapshot?
 
     @State private var warnings: [SessionAppInstance: String] = [:]
@@ -27,6 +28,7 @@ struct ProcessControlPage: View {
                             Text("\(name) has sustained high usage.").stStyle(.body)
                             Spacer()
                             Button("Quit App…") { pendingQuit = instance }
+                                .buttonStyle(STButtonStyle(.secondary))
                         }
                     }
                 }
@@ -43,16 +45,15 @@ struct ProcessControlPage: View {
                 Divider()
                 PageSectionTitle("Running apps")
                 note("CPU uses one core as 100%. Memory shows each app’s footprint without helpers.")
-                HStack {
-                    Text("App")
-                    Spacer()
-                    columns("CPU", "Memory")
+                HStack(spacing: 12) {
+                    sortButton(.app)
+                    Spacer(minLength: 0)
+                    sortButton(.cpu).frame(width: 82, alignment: .trailing)
+                    sortButton(.memory).frame(width: 100, alignment: .trailing)
                 }
-                .stStyle(.caption)
-                .foregroundStyle(theme.inkSecondary)
                 if let snapshot {
                     if snapshot.apps.isEmpty { note("No running apps to show.") }
-                    ForEach(snapshot.apps) { app in
+                    ForEach(order.sorted(snapshot.apps)) { app in
                         HStack {
                             Text(app.name).lineLimit(1).help(app.name)
                             Spacer(minLength: 4)
@@ -120,21 +121,14 @@ struct ProcessControlPage: View {
         VStack(alignment: .leading, spacing: 12) {
             PageSectionTitle("When Minecraft starts")
             note("After the last game quits, sTools restores the switches it changed. Your manual changes take priority.")
-            ForEach(ToolID.allCases.filter(\.hasSwitch)) { tool in
-                HStack {
-                    Text(tool.title).stStyle(.body).foregroundStyle(STColor.ink)
-                    Spacer()
-                    Picker(tool.title, selection: Binding(
-                        get: { model.processRules[tool] },
-                        set: { model.changeProcessRule(tool, to: $0) }
-                    )) {
-                        ForEach(ProcessControlRules.Action.allCases, id: \.self) { action in
-                            Text(action.rawValue).tag(action)
-                        }
+            VStack(spacing: 0) {
+                ForEach(ToolID.allCases.filter(\.hasSwitch)) { tool in
+                    STChoiceRow(tool.title) {
+                        STSegmented(selection: Binding(
+                            get: { model.processRules[tool] },
+                            set: { model.changeProcessRule(tool, to: $0) }
+                        ), options: ProcessControlRules.Action.allCases.map { STSegmentedOption($0, $0.rawValue) })
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .frame(width: 134)
                 }
             }
             note("Turning on the timer or recorder only arms it. Active countdowns and recordings stay on.")
@@ -156,6 +150,28 @@ struct ProcessControlPage: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func sortButton(_ column: RunningAppOrder.Column) -> some View {
+        let active = order.column == column
+        let arrow = order.ascending ? "chevron.up" : "chevron.down"
+        return Button {
+            order.select(column)
+        } label: {
+            HStack(spacing: 5) {
+                Text(column.rawValue).stStyle(.caption)
+                Image(systemName: active ? arrow : "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(active ? theme.accent : theme.inkSecondary)
+            .frame(minHeight: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Sort by \(column.rawValue)")
+        .accessibilityValue(active ? (order.ascending ? "Ascending" : "Descending") : "Unsorted")
+        .help(active ? "Reverse sort order" : "Sort by \(column.rawValue)")
+    }
+
     private func columns(_ cpu: String, _ memory: String) -> some View {
         HStack(spacing: 12) {
             Text(cpu).frame(width: 82, alignment: .trailing)
@@ -174,5 +190,41 @@ struct ProcessControlPage: View {
 
     private func bytes(_ value: UInt64?) -> String {
         value.map { ByteCountFormatter.string(fromByteCount: Int64(clamping: $0), countStyle: .memory) } ?? "—"
+    }
+}
+
+struct RunningAppOrder {
+    enum Column: String {
+        case app = "App", cpu = "CPU", memory = "Memory"
+    }
+
+    private(set) var column = Column.app
+    private(set) var ascending = true
+
+    mutating func select(_ next: Column) {
+        ascending = next == column ? !ascending : next == .app
+        column = next
+    }
+
+    func sorted(_ apps: [ProcessControlSampler.App]) -> [ProcessControlSampler.App] {
+        apps.sorted { lhs, rhs in
+            switch column {
+            case .app: break
+            case .cpu:
+                if let first = precedes(lhs.coreFraction, rhs.coreFraction) { return first }
+            case .memory:
+                if let first = precedes(lhs.bytes, rhs.bytes) { return first }
+            }
+            let name = lhs.name.localizedStandardCompare(rhs.name)
+            if name == .orderedSame { return lhs.id < rhs.id }
+            return name == (column == .app && !ascending ? .orderedDescending : .orderedAscending)
+        }
+    }
+
+    // Missing readings stay last in both directions. Ties fall through to name and PID.
+    private func precedes<T: Comparable>(_ lhs: T?, _ rhs: T?) -> Bool? {
+        guard lhs != rhs else { return nil }
+        guard let lhs, let rhs else { return lhs != nil }
+        return ascending ? lhs < rhs : lhs > rhs
     }
 }
