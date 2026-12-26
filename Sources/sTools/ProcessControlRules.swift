@@ -14,6 +14,7 @@ struct ProcessControlRules: SettingsDocument {
         case disable = "Turn off"
     }
 
+    var ninjabrain: SessionNinjabrain?
     var apps: [SessionAppRule]?
     private var tools: [String: Action] = [:]
 
@@ -22,10 +23,21 @@ struct ProcessControlRules: SettingsDocument {
         set { tools[tool.rawValue] = newValue == .unchanged ? nil : newValue }
     }
 
-    var hasRules: Bool { apps?.contains(where: \.openOnStart) == true || ToolID.allCases.contains { $0.hasSwitch && self[$0] != .unchanged } }
+    var hasRules: Bool {
+        ninjabrain?.openOnStart == true || apps?.contains(where: \.openOnStart) == true ||
+            ToolID.allCases.contains { $0.hasSwitch && self[$0] != .unchanged }
+    }
 }
 
 extension AppModel {
+    func editNinjabrain(_ rule: SessionNinjabrain?) {
+        guard rule != processRules.ninjabrain else { return }
+        ninjabrainStartup.cancel()
+        processRules.ninjabrain = rule
+        settings.save(processRules)
+        updateProcessWatcher()
+    }
+
     func changeProcessRule(_ tool: ToolID, to action: ProcessControlRules.Action) {
         guard tool.hasSwitch, processRules[tool] != action else { return }
         priorToolStates[tool] = nil
@@ -77,12 +89,17 @@ extension AppModel {
             }
         }
         let rules = processRules.apps ?? []
-        if event == .end { messages += sessionApps.end(rules, in: sessionWorkspace) }
+        if event == .end {
+            ninjabrainStartup.cancel()
+            messages += sessionApps.end(rules, in: sessionWorkspace)
+        }
         lastProcessResult = messages.isEmpty ? nil : messages.joined(separator: " ")
         if event == .start {
-            sessionApps.start(rules, in: sessionWorkspace) { [weak self] result in
+            let report: @MainActor (String) -> Void = { [weak self] result in
                 self?.lastProcessResult = [self?.lastProcessResult, result].compactMap { $0 }.joined(separator: " ")
             }
+            ninjabrainStartup.start(processRules.ninjabrain, report: report)
+            sessionApps.start(rules, in: sessionWorkspace, report: report)
         }
     }
 
@@ -116,6 +133,7 @@ extension AppModel {
     func stopProcessWatcher() {
         processWatcher?.cancel()
         processWatcher = nil
+        ninjabrainStartup.cancel()
         sessionApps.cancel()
         priorToolStates.removeAll()
     }

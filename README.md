@@ -222,6 +222,8 @@ Open **Process Control** from the sidebar or press **⌃⌘7**. The default leav
 
 - **Tools.** Set a switch to turn on, turn off, or stay as it is. sTools restores the switches it changed unless you changed them yourself. Enabling the timer or recorder only arms it. Process Control leaves active countdowns and recordings alone.
 - **Apps.** Choose **Add App** and enable **Open when Minecraft starts** for each app you want. **Close after the last game quits** asks only the copy opened by sTools to quit. Apps already running or relaunched by hand stay open. An app may ask you to save or refuse to quit.
+- **Ninjabrain Bot.** Turn on **Open Ninjabrain Bot with Minecraft** and choose your Ninjabrain Bot JAR. sTools asks Java Launcher to open the file when a new session starts. It skips this step if the bot is already running and leaves it open when the game quits. Use **Change JAR** after updating the bot.
+- **Running apps.** Click **CPU** or **Memory** to see the highest readings first. Click the same heading again to reverse the order, or click **App** to sort by name. Missing readings stay at the bottom.
 - **Usage.** While the page is visible it samples every two seconds. For an app, 100% CPU means one logical core. Memory is the main process’s physical footprint, without helpers. Available Mac memory is an estimate based on free and inactive pages. A dash means the reading isn’t ready. GPU usage is unavailable.
 - **Warnings.** Choose a CPU or memory threshold for an app. Three consecutive high readings show a warning here. Quitting requires confirmation. Warnings don’t cap resource use.
 

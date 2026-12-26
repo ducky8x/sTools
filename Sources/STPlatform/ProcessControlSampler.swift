@@ -35,9 +35,6 @@ public actor ProcessControlSampler {
             let reading = readings[pid]
             return App(id: pid, name: name, coreFraction: reading?.coreFraction(since: previous[pid], elapsed: elapsed),
                        bytes: reading?.physicalBytes)
-        }.sorted {
-            let order = $0.name.localizedStandardCompare($1.name)
-            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
         }
         defer {
             previous = readings
