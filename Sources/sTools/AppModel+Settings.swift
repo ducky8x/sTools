@@ -99,7 +99,6 @@ extension AppModel {
         controller(for: .screenRecording, as: ScreenRecordingController.self)?.resetToDefault()
         controller(for: .windowBackdrop, as: BackdropController.self)?.resetToDefault()
         keyRebinder?.resetToDefault()
-        for app in processRules.apps ?? [] { sessionApps.forget(app.id) }
         processRules = .defaultValue
         lastProcessResult = nil
         settings.save(processRules)

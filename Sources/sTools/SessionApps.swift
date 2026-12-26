@@ -64,10 +64,15 @@ final class SessionApps {
         }
     }
 
-    func end(_ rules: [SessionAppRule], in workspace: any SessionWorkspace) -> [String] {
+    /// Dropping a session on shutdown or reset must never quit another app.
+    func cancel() {
         generation = UUID()
         pending.removeAll()
-        defer { owned.removeAll() }
+        owned.removeAll()
+    }
+
+    func end(_ rules: [SessionAppRule], in workspace: any SessionWorkspace) -> [String] {
+        defer { cancel() }
         return rules.compactMap { rule in
             guard rule.openOnStart, rule.closeOnExit, let instance = owned.removeValue(forKey: rule.id) else { return nil }
             return workspace.quit(instance) ? "Asked \(rule.name) to quit." : "Skipped closing \(rule.name)."

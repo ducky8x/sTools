@@ -41,6 +41,9 @@ public struct STSwitch: View {
         }
         .frame(width: trackWidth, height: trackHeight)
         .stAnimation(STMotion.quick, value: isOn)
+        // Replace just the artwork to discard a spring still in flight on macOS 27.2.
+        // The focus ring and keyboard handlers stay on the same control.
+        .id(theme.reduceMotion)
         .padding(4)
         .overlay {
             Capsule()

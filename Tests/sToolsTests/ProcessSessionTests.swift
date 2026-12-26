@@ -9,14 +9,23 @@ struct ProcessSessionTests {
     @Test func alreadyOpenAtStartupNeverReplaysActions() {
         var session = ProcessSession()
         #expect(session.observe(nil, running: []) == nil)
-        #expect(session.observe([a], running: [a]) == nil)
+        #expect(session.observe([a], running: [a], at: a.launch) == nil)
         #expect(session.observe([], running: []) == nil)
         #expect(session.observe([b], running: [b]) == .start)
     }
 
+    @Test func aGameAlreadyRunningOnAnotherSpaceDoesNotStartAutomationWhenItAppears() {
+        var session = ProcessSession()
+        #expect(session.observe([], running: [], at: Date(timeIntervalSince1970: 150)) == nil)
+        #expect(session.observe([a], running: [a]) == nil)
+        #expect(session.observe([], running: []) == nil)
+        #expect(session.observe([b], running: [b]) == .start)
+        #expect(session.observe([], running: []) == .end)
+    }
+
     @Test func duplicatesHiddenWindowsAndPermissionLossDoNotEndTheSession() {
         var session = ProcessSession()
-        #expect(session.observe([], running: []) == nil)
+        #expect(session.observe([], running: [], at: .distantPast) == nil)
         #expect(session.observe([a], running: [a]) == .start)
         #expect(session.observe([a], running: [a]) == nil)
         #expect(session.observe([], running: [a]) == nil)
@@ -30,7 +39,7 @@ struct ProcessSessionTests {
     @Test func aReusedPIDDoesNotKeepTheOldGameAlive() {
         let replacement = ProcessSession.Game(pid: a.pid, launch: b.launch)
         var session = ProcessSession()
-        #expect(session.observe([], running: []) == nil)
+        #expect(session.observe([], running: [], at: .distantPast) == nil)
         #expect(session.observe([a], running: [a]) == .start)
         #expect(session.observe([a], running: [replacement]) == .end)
     }

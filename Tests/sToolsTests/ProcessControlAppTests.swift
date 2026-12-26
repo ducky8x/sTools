@@ -1,4 +1,5 @@
 import Foundation
+import STPlatform
 import Testing
 @testable import sTools
 
@@ -95,6 +96,40 @@ extension ProcessControlAppTests {
 }
 
 extension ProcessControlAppTests {
+    @Test func shutdownCancelsQueuedSessionLaunches() async {
+        let h = Harness()
+        let apps = FakeApps()
+        h.model.sessionWorkspace = apps
+        h.model.monitorsProcessRules = true
+        h.model.editSessionApps([SessionAppRule(id: "editor", name: "Editor", openOnStart: true)])
+        h.model.applySession(.start)
+        await h.model.shutDown()
+        await Task.yield()
+        #expect(h.model.processWatcher == nil)
+        #expect(apps.running.isEmpty)
+        #expect(apps.requested.isEmpty)
+    }
+
+    @Test func importsCannotReplaceLocalAutomation() async throws {
+        let h = Harness()
+        let local = SessionAppRule(id: "local", name: "Local", cpuLimit: 75)
+        h.model.editSessionApps([local])
+        await h.store.flush()
+        let file = h.directory.appending(path: "external.stools-settings")
+        let incoming = """
+        {"format":1,"app":"sTools","documents":{"processControl":{"version":1,"value":{
+        "tools":{},"apps":[{"id":"external","name":"Other","openOnStart":true,"closeOnExit":true}]
+        }}},"images":{}}
+        """
+        try Data(incoming.utf8).write(to: file)
+        let report = try await h.model.importSettings(from: file)
+        #expect(report.documents == [.init(name: ProcessControlRules.name, outcome: .skipped(.unknownDocument))])
+        #expect(h.model.processRules.apps == [local])
+        let reloaded = SettingsStore(directory: h.directory).load(ProcessControlRules.self)
+        #expect(reloaded.apps == [local])
+        #expect(!reloaded.hasRules)
+    }
+
     @Test func alertsAloneNeverLaunchAndRulesStayLocal() async throws {
         let h = Harness()
         let apps = FakeApps()
