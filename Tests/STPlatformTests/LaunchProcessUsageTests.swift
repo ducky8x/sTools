@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import STPlatform
@@ -13,12 +14,30 @@ struct LaunchProcessUsageTests {
         #expect(LaunchProcessUsage.process(pid: -1) == nil)
     }
 
+    @Test func processTimeMatchesTheSystemCPUClock() throws {
+        let before = Double(clock()) / Double(CLOCKS_PER_SEC)
+        let sample = try #require(LaunchProcessUsage.process(pid: getpid()))
+        let after = Double(clock()) / Double(CLOCKS_PER_SEC)
+        let seconds = Double(sample.cpuNanoseconds) / 1_000_000_000
+        #expect(seconds >= before - 0.002 && seconds <= after + 0.002)
+    }
+
+    @Test func hardwareTicksConvertWithoutWrapping() {
+        let scale = LaunchProcessUsage.TickScale(numerator: 1_000_000_000, denominator: 24_000_000)
+        #expect(scale.nanoseconds(24_000_000) == 1_000_000_000)
+        #expect(scale.nanoseconds(24_000_000 * 86_400) == 86_400_000_000_000)
+        #expect(scale.nanoseconds(.max) == nil)
+        #expect(LaunchProcessUsage.TickScale(numerator: 1, denominator: 0).nanoseconds(1) == nil)
+    }
+
     @Test func memoryCountsFreeAndInactivePagesOnce() throws {
         let sample = try #require(LaunchProcessUsage.memory())
         #expect(sample.used + sample.available == LaunchProcessUsage.physicalMemoryBytes)
         let fixed = try #require(LaunchProcessUsage.Memory(total: 40960, free: 1, inactive: 2, pageSize: 4096))
         #expect(fixed.available == 12288)
         #expect(fixed.used == 28672)
+        let host = try #require(LaunchProcessUsage.Memory(total: 65536, free: 1, inactive: 2, pageSize: 16384))
+        #expect(host.available == 49152)
         #expect(LaunchProcessUsage.Memory(total: 4096, free: 1, inactive: 1, pageSize: 4096) == nil)
     }
 
