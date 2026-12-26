@@ -14,12 +14,13 @@ struct ProcessAppControls: View {
             HStack {
                 PageSectionTitle("Apps")
                 Spacer()
-                Button("Add App…", action: choose)
+                Button("Add App…") { choose() }
                     .buttonStyle(STButtonStyle(.secondary))
             }
             Text("Open apps with Minecraft or watch their usage here. Only copies opened by sTools can close automatically.")
                 .stStyle(.caption).foregroundStyle(theme.inkSecondary)
             if let issue { Text(issue).stStyle(.caption).foregroundStyle(STColor.danger) }
+            ninjabrain
             ForEach(rules) { app in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -44,6 +45,43 @@ struct ProcessAppControls: View {
                     .stStyle(.caption).foregroundStyle(theme.inkSecondary)
             }
         }
+    }
+
+    private var ninjabrain: some View {
+        let rule = model.processRules.ninjabrain
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Open Ninjabrain Bot with Minecraft").stStyle(.body).accessibilityHidden(true)
+                Spacer()
+                STSwitch(isOn: Binding(get: { model.processRules.ninjabrain?.openOnStart == true }, set: { enabled in
+                    if var saved = model.processRules.ninjabrain {
+                        saved.openOnStart = enabled
+                        model.editNinjabrain(saved)
+                    } else if enabled {
+                        choose(botOnly: true)
+                    }
+                }), label: "Open Ninjabrain Bot with Minecraft")
+            }
+            if let rule {
+                HStack {
+                    Text(rule.file.lastPathComponent).stStyle(.caption).lineLimit(1).truncationMode(.middle)
+                        .help(rule.file.path)
+                    Spacer()
+                    Button("Change JAR…") { choose(botOnly: true) }
+                        .buttonStyle(STButtonStyle(.quiet))
+                    Button("Remove") { model.editNinjabrain(nil) }
+                        .buttonStyle(STButtonStyle(.quiet))
+                        .accessibilityLabel("Remove Ninjabrain Bot JAR")
+                }
+                Text("sTools skips an open bot and leaves it running after the game quits.")
+                    .stStyle(.caption).foregroundStyle(theme.inkSecondary)
+            } else {
+                Text("Turn this on to choose your Ninjabrain Bot JAR.")
+                    .stStyle(.caption).foregroundStyle(theme.inkSecondary)
+            }
+        }
+        .padding(12)
+        .background(STColor.raised, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func appSwitch(_ title: String, _ app: SessionAppRule, _ key: WritableKeyPath<SessionAppRule, Bool>) -> some View {
@@ -86,12 +124,25 @@ struct ProcessAppControls: View {
         })
     }
 
-    private func choose() {
+    private func choose(botOnly: Bool = false) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
+        let jar = UTType(filenameExtension: "jar") ?? .archive
+        panel.allowedContentTypes = botOnly ? [jar] : [.applicationBundle, jar]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.prompt = "Add App"
+        panel.prompt = botOnly ? "Choose JAR" : "Add App"
+        if botOnly { panel.message = "Choose a Ninjabrain Bot JAR you trust." }
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        if botOnly || url.pathExtension.lowercased() == "jar" {
+            guard let file = SessionNinjabrain.choice(url) else {
+                issue = "Choose a readable Ninjabrain Bot .jar file."
+                return
+            }
+            issue = nil
+            let saved = model.processRules.ninjabrain
+            let enabled = botOnly ? (saved?.openOnStart ?? true) : (saved?.file == file && saved?.openOnStart == true)
+            model.editNinjabrain(SessionNinjabrain(file: file, openOnStart: enabled))
+            return
+        }
         guard let app = MacSessionWorkspace.choice(url) else {
             issue = "Choose a regular app other than Minecraft or sTools."
             return

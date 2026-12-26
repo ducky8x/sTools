@@ -11,6 +11,8 @@ struct ProcessControlPageTests {
         let harness = Harness()
         harness.model.editSessionApps([SessionAppRule(id: "example", name: String(repeating: "Long name ", count: 8),
                                                    closeOnExit: true, openOnStart: true, cpuLimit: 100)])
+        harness.model.editNinjabrain(.init(file: URL(fileURLWithPath: "/Applications/Ninjabrain-Bot.jar"),
+                                            openOnStart: true))
         let page = ProcessControlPage(model: harness.model, initial: sample)
             .environment(\.stTheme, harness.model.theme)
             .environment(\.stWindowIsVisible, false)
@@ -18,6 +20,8 @@ struct ProcessControlPageTests {
         let host = NSHostingController(rootView: page)
         #expect(host.sizeThatFits(in: frame).width <= frame.width)
         #expect(distinctColors(in: renderBitmap(page, size: frame)) > 10)
+        harness.model.theme.textScale = 1.3
+        #expect(host.sizeThatFits(in: frame).width <= frame.width)
         #expect(GoCommand.processControl.route == .processControl)
     }
 }
