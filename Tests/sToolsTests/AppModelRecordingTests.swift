@@ -410,6 +410,36 @@ struct AppModelRecordingTests {
 @MainActor
 @Suite("AppModel Screen Recording switch", .serialized)
 struct AppModelRecordingSwitchTests {
+    @Test func processControlRespectsRecordingPermission() {
+        let h = RecordingHarness(screenRecording: .denied)
+        h.model.changeProcessRule(.screenRecording, to: .enable)
+        h.model.applySession(.start)
+        #expect(h.recording.phase == .idle)
+        #expect(!h.model.isOn(.screenRecording))
+        #expect(!h.prober.requested.contains(.screenRecording))
+        #expect(h.model.lastProcessResult?.contains("Screen & System Audio Recording") == true)
+    }
+
+    @Test(arguments: [false, true]) func processControlStartsRecordingAndLeavesItRunningAfterTheGame(alreadyOn: Bool) async throws {
+        let h = RecordingHarness()
+        if alreadyOn { h.model.setTool(.screenRecording, on: true) }
+        h.model.changeProcessRule(.screenRecording, to: .enable)
+        h.model.applySession(.start)
+        try #require(h.recording.phase == .starting)
+        h.model.applySession(.start)
+        #expect(h.recording.phase == .starting)
+        try #require(await waitUntil(timeout: RecordingHarness.patience) { h.recording.phase == .recording })
+        h.model.applySession(.end)
+        #expect(h.recording.phase == .recording)
+        #expect(h.model.isOn(.screenRecording))
+        await h.recording.stopRecording(explanation: nil)
+        #expect(h.recording.phase == .deciding)
+        h.model.applySession(.start)
+        #expect(h.recording.phase == .deciding)
+        #expect(!h.model.isOn(.screenRecording))
+        h.recording.delete()
+    }
+
     /// Off, flipping the switch on switches the tool on and records, line for line as the key does: "Starting the
     /// recording…" without the seal, then "Recording started" with it once the first frame is in the file.
     @Test func switchingOnStartsARecordingAsTheKeyDoes() async throws {

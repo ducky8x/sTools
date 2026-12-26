@@ -49,8 +49,8 @@ extension AppModel {
     /// the key's press (the line, the sound, "Recording started" once it writes); while the last recording is still
     /// being finished or its question waits there is nothing to start, so that switch-on only switches on. Everything
     /// else that switches a tool (a hotkey, the controller asking for itself, restoring the tools at launch,
-    /// Accessibility being revoked, the Prologue) calls `setTool`, which only switches, so nothing but a person's
-    /// switch-on starts a countdown or a recording by itself.
+    /// Accessibility being revoked, the Prologue) calls `setTool`, which only switches. Process Control starts
+    /// countdowns and recordings separately when a new Minecraft session matches an explicit rule.
     func userSwitched(_ tool: ToolID, on: Bool) {
         guard on, !isOn(tool) else { return setTool(tool, on: on) }
         switch tool {

@@ -44,7 +44,7 @@ struct ProcessControlPage: View {
                 note("Available memory includes free and inactive pages. Both memory figures are estimates.")
                 Divider()
                 PageSectionTitle("Running apps")
-                note("CPU uses one core as 100%. Memory shows each app’s footprint without helpers.")
+                note("CPU uses one core as 100%. Memory shows only each app’s main process. The Mac total also includes helpers, background services and macOS.")
                 HStack(spacing: 12) {
                     sortButton(.app)
                     Spacer(minLength: 0)
@@ -131,7 +131,7 @@ struct ProcessControlPage: View {
                     }
                 }
             }
-            note("Turning on the timer or recorder only arms it. Active countdowns and recordings stay on.")
+            note("“Turn on” starts the countdown or recording. Both keep running when Minecraft quits.")
             if !model.accessibilityGranted {
                 note("Allow Accessibility to detect Minecraft sessions.")
             }
