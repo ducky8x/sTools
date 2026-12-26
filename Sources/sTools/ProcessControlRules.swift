@@ -100,12 +100,8 @@ extension AppModel {
 extension AppModel {
     /// Only the live app watches game processes. Tests drive session events directly.
     func updateProcessWatcher() {
-        guard monitorsProcessRules && processRules.hasRules else {
-            processWatcher?.cancel()
-            processWatcher = nil
-            priorToolStates.removeAll()
-            return
-        }
+        guard processRules.hasRules else { return stopProcessWatcher() }
+        guard monitorsProcessRules else { return }
         guard processWatcher == nil else { return }
         processWatcher = Task { @MainActor [weak self] in
             var session = ProcessSession()
@@ -115,6 +111,13 @@ extension AppModel {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
+    }
+
+    func stopProcessWatcher() {
+        processWatcher?.cancel()
+        processWatcher = nil
+        sessionApps.cancel()
+        priorToolStates.removeAll()
     }
 
     private func checkGames(_ session: inout ProcessSession) {

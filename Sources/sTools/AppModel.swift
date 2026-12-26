@@ -229,6 +229,9 @@ final class AppModel {
     /// Records which tools were on first, so `restoreToolsIfNeeded()` can bring them back next launch
     /// when Settings ▸ General ▸ Advanced "Restore tools that were on at quit" is on.
     func shutDown() async {
+        // Stop pending launches before finishing a recording yields the main actor.
+        monitorsProcessRules = false
+        stopProcessWatcher()
         let onAtQuit = ToolID.allCases.filter(isOn).map(\.rawValue)
         // A recording in progress is finished and kept under its date-and-time name; nobody is asked.
         await controller(for: .screenRecording, as: ScreenRecordingController.self)?.finishForQuit()
