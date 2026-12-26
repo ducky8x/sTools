@@ -58,7 +58,7 @@ extension AppModel {
 
     @discardableResult
     func exportSettings(to url: URL) async throws -> SettingsBackup.ExportSummary {
-        try await SettingsBackup(directory: settings.directory, store: settings).export(to: url)
+        try await SettingsBackup(directory: settings.directory, store: settings).export(to: url, excluding: [ProcessControlRules.name])
     }
 
     @discardableResult
@@ -99,13 +99,18 @@ extension AppModel {
         controller(for: .screenRecording, as: ScreenRecordingController.self)?.resetToDefault()
         controller(for: .windowBackdrop, as: BackdropController.self)?.resetToDefault()
         keyRebinder?.resetToDefault()
+        for app in processRules.apps ?? [] { sessionApps.forget(app.id) }
+        processRules = .defaultValue
+        lastProcessResult = nil
+        settings.save(processRules)
+        updateProcessWatcher()
     }
 
     /// What Settings ▸ Reset All Tools… says it does, naming every tool `resetAllToolsToDefault()` resets, in sidebar
     /// order. Screen Recording's sources and layout (`recordingLayout`) and the rebinds in Karabiner-Elements are
     /// separate from those tools' settings, so they stay. Plain placeholder wording until M9.
     static var resetAllToolsMessage: String {
-        let titles = ToolID.allCases.map(\.title)
+        let titles = ToolID.allCases.map(\.title) + ["Process Control"]
         let tools = titles.dropLast().joined(separator: ", ") + " and " + (titles.last ?? "")
         return "This sets the settings of \(tools) back to their defaults. Screen Recording\u{2019}s sources and layout and "
             + "your Karabiner-Elements rebinds stay as they are. General, Appearance and Hotkeys are untouched "

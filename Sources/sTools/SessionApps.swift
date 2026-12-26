@@ -5,7 +5,7 @@ struct SessionAppRule: Codable, Equatable, Identifiable {
     let id: String
     let name: String
     var closeOnExit = false
-    var openOnStart = true
+    var openOnStart = false
     var cpuLimit: Int?
     var memoryLimit: Int?
 

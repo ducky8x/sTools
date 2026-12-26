@@ -232,8 +232,8 @@ struct AppModelSettingsTests {
 
     @Test func resetAllToolsNamesEveryToolItResetsInSidebarOrder() {
         #expect(AppModel.resetAllToolsMessage.hasPrefix(
-            "This sets the settings of Crosshair, Timer Overlay, NBB Overlay, Screen Recording, Window Backdrop and "
-                + "Key Rebinder back to their defaults."))
+            "This sets the settings of Crosshair, Timer Overlay, NBB Overlay, Screen Recording, Window Backdrop, "
+                + "Key Rebinder and Process Control back to their defaults."))
         #expect(AppModel.resetAllToolsMessage.contains("Screen Recording\u{2019}s sources and layout"))
     }
 }

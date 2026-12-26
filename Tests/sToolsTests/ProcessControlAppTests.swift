@@ -27,9 +27,9 @@ struct ProcessControlAppTests {
     @Test func onlyOwnedAppsReceiveOneRequestEvenOnRefusal() async {
         let apps = FakeApps()
         let session = SessionApps()
-        let rules = [SessionAppRule(id: "open", name: "Existing", closeOnExit: true),
-                     SessionAppRule(id: "new", name: "New", closeOnExit: true),
-                     SessionAppRule(id: "keep", name: "Keep")]
+        let rules = [SessionAppRule(id: "open", name: "Existing", closeOnExit: true, openOnStart: true),
+                     SessionAppRule(id: "new", name: "New", closeOnExit: true, openOnStart: true),
+                     SessionAppRule(id: "keep", name: "Keep", openOnStart: true)]
         _ = try? await apps.launch("open")
         var reports = [String]()
         session.start(rules, in: apps) { reports.append($0) }
@@ -43,7 +43,7 @@ struct ProcessControlAppTests {
     @Test func aRelaunchedAppIsLeftAlone() async {
         let apps = FakeApps()
         let session = SessionApps()
-        let rules = [SessionAppRule(id: "demo", name: "Demo", closeOnExit: true)]
+        let rules = [SessionAppRule(id: "demo", name: "Demo", closeOnExit: true, openOnStart: true)]
         session.start(rules, in: apps) { _ in }
         #expect(await waitUntil { apps.isRunning("demo") })
         apps.running["demo"] = SessionAppInstance(bundle: "demo", pid: 99, launch: .distantFuture)
@@ -57,7 +57,7 @@ extension ProcessControlAppTests {
         let apps = FakeApps()
         apps.fail = true
         let owner = SessionApps()
-        let rules = [SessionAppRule(id: "demo", name: "Demo", closeOnExit: true)]
+        let rules = [SessionAppRule(id: "demo", name: "Demo", closeOnExit: true, openOnStart: true)]
         var result = ""
         owner.start(rules, in: apps) { result = $0 }
         #expect(await waitUntil { result.contains("Couldn’t") })
@@ -91,5 +91,24 @@ extension ProcessControlAppTests {
         for id in ["com.ducky8x.sTools", "com.apple.finder", "net.minecraft.client", "com.apple.dock", "org.openjdk.java"] {
             #expect(!MacSessionWorkspace.allowed(id))
         }
+    }
+}
+
+extension ProcessControlAppTests {
+    @Test func alertsAloneNeverLaunchAndRulesStayLocal() async throws {
+        let h = Harness()
+        let apps = FakeApps()
+        h.model.sessionWorkspace = apps
+        let rule = SessionAppRule(id: "example", name: "Example", cpuLimit: 100)
+        h.model.editSessionApps([rule])
+        #expect(!h.model.processRules.hasRules)
+        h.model.applySession(.start)
+        let file = h.directory.appending(path: "local.stools-settings")
+        let summary = try await h.model.exportSettings(to: file)
+        #expect(!summary.documentNames.contains(ProcessControlRules.name))
+        #expect(apps.running.isEmpty)
+        h.model.resetAllToolsToDefault()
+        #expect(h.model.processRules == .defaultValue)
+        #expect(apps.requested.isEmpty)
     }
 }

@@ -9,6 +9,8 @@ struct ProcessControlPageTests {
     @Test func monitoringFitsTheMinimumWindow() async {
         let sample = await ProcessControlSampler().sample([Int32(-1): "An app with a very long name"])
         let harness = Harness()
+        harness.model.editSessionApps([SessionAppRule(id: "example", name: String(repeating: "Long name ", count: 8),
+                                                   closeOnExit: true, openOnStart: true, cpuLimit: 100)])
         let page = ProcessControlPage(model: harness.model, initial: sample)
             .environment(\.stTheme, harness.model.theme)
             .environment(\.stWindowIsVisible, false)
