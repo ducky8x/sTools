@@ -28,6 +28,8 @@ final class AppModel {
     var appearance: AppearanceSettings
     @ObservationIgnored var processWatcher: Task<Void, Never>?
     @ObservationIgnored var monitorsProcessRules = false
+    let sessionApps = SessionApps()
+    @ObservationIgnored var sessionWorkspace: any SessionWorkspace = MacSessionWorkspace()
     var processRules: ProcessControlRules
     var lastProcessResult: String?
     @ObservationIgnored var priorToolStates: [ToolID: Bool] = [:]

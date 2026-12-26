@@ -8,6 +8,8 @@ struct ProcessControlPage: View {
     @Environment(\.stWindowIsVisible) private var visible
     @State private var snapshot: ProcessControlSampler.Snapshot?
 
+    @State private var warnings: [SessionAppInstance: String] = [:]
+    @State private var pendingQuit: SessionAppInstance?
     let model: AppModel
 
     init(model: AppModel, initial: ProcessControlSampler.Snapshot? = nil) {
@@ -19,7 +21,18 @@ struct ProcessControlPage: View {
         PageContainer {
             STPageHeader(title: "Process Control", tagline: "Manage tools for Minecraft and check Mac usage.") { EmptyView() }
             VStack(alignment: .leading, spacing: 14) {
+                ForEach(warnings.keys.sorted { $0.pid < $1.pid }, id: \.self) { instance in
+                    if let name = warnings[instance] {
+                        HStack {
+                            Text("\(name) has sustained high usage.").stStyle(.body)
+                            Spacer()
+                            Button("Quit App…") { pendingQuit = instance }
+                        }
+                    }
+                }
                 sessionTools
+                Divider()
+                ProcessAppControls(model: model)
                 Divider()
                 PageSectionTitle("This Mac")
                 metric("CPU", percent(snapshot?.cpuFraction))
@@ -55,21 +68,52 @@ struct ProcessControlPage: View {
             }
             .padding(.top, 22)
         }
-        .task(id: visible) {
+        .confirmationDialog("Quit " + (pendingQuit.flatMap { warnings[$0] } ?? "app") + "?",
+                            isPresented: Binding(get: { pendingQuit != nil }, set: { if !$0 { pendingQuit = nil } }),
+                            titleVisibility: .visible, presenting: pendingQuit) { instance in
+            Button("Quit App", role: .destructive) {
+                guard let name = warnings[instance] else { return }
+                model.lastProcessResult = model.sessionWorkspace.quit(instance)
+                    ? "Asked \(name) to quit." : "Couldn’t quit \(name)."
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .task(id: WatchKey(visible: visible, rules: model.processRules.apps ?? [])) {
+            warnings = [:]
+            pendingQuit = nil
+            var history = ProcessWarnings()
             guard visible else { return }
             snapshot = nil
             let sampler = ProcessControlSampler()
             while !Task.isCancelled {
+                var monitored: [Int32: (SessionAppRule, SessionAppInstance)] = [:]
                 var names: [Int32: String] = [:]
                 for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular && !app.isTerminated {
+                    if let rule = model.processRules.apps?.first(where: { $0.id == app.bundleIdentifier }),
+                       let instance = MacSessionWorkspace.identify(app) {
+                        monitored[instance.pid] = (rule, instance)
+                    }
                     names[app.processIdentifier] = app.localizedName ?? "App \(app.processIdentifier)"
                 }
                 let next = await sampler.sample(names)
                 guard !Task.isCancelled else { return }
+                let high = Set(next.apps.compactMap { app -> SessionAppInstance? in
+                    guard let (rule, instance) = monitored[app.id],
+                          rule.exceeds(cpu: app.coreFraction, bytes: app.bytes) else { return nil }
+                    return instance
+                })
+                let active = history.update(high)
+                warnings = Dictionary(uniqueKeysWithValues: active.map { ($0, names[$0.pid] ?? $0.bundle) })
+                if let pendingQuit, !active.contains(pendingQuit) { self.pendingQuit = nil }
                 snapshot = next
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
         }
+    }
+
+    private struct WatchKey: Equatable {
+        let visible: Bool
+        let rules: [SessionAppRule]
     }
 
     private var sessionTools: some View {

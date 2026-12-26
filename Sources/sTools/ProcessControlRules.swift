@@ -14,6 +14,7 @@ struct ProcessControlRules: SettingsDocument {
         case disable = "Turn off"
     }
 
+    var apps: [SessionAppRule]?
     private var tools: [String: Action] = [:]
 
     subscript(tool: ToolID) -> Action {
@@ -21,7 +22,7 @@ struct ProcessControlRules: SettingsDocument {
         set { tools[tool.rawValue] = newValue == .unchanged ? nil : newValue }
     }
 
-    var hasRules: Bool { ToolID.allCases.contains { $0.hasSwitch && self[$0] != .unchanged } }
+    var hasRules: Bool { apps?.contains(where: \.openOnStart) == true || ToolID.allCases.contains { $0.hasSwitch && self[$0] != .unchanged } }
 }
 
 extension AppModel {
@@ -29,6 +30,18 @@ extension AppModel {
         guard tool.hasSwitch, processRules[tool] != action else { return }
         priorToolStates[tool] = nil
         processRules[tool] = action
+        settings.save(processRules)
+        updateProcessWatcher()
+    }
+
+    func editSessionApps(_ apps: [SessionAppRule]) {
+        for old in processRules.apps ?? [] {
+            let updated = apps.first { $0.id == old.id }
+            if updated?.openOnStart != true || (old.closeOnExit && updated?.closeOnExit != true) {
+                sessionApps.forget(old.id)
+            }
+        }
+        processRules.apps = apps
         settings.save(processRules)
         updateProcessWatcher()
     }
@@ -63,7 +76,14 @@ extension AppModel {
                 messages.append("\(tool.title) needs Accessibility.")
             }
         }
-        if !messages.isEmpty { lastProcessResult = messages.joined(separator: " ") }
+        let rules = processRules.apps ?? []
+        if event == .end { messages += sessionApps.end(rules, in: sessionWorkspace) }
+        lastProcessResult = messages.isEmpty ? nil : messages.joined(separator: " ")
+        if event == .start {
+            sessionApps.start(rules, in: sessionWorkspace) { [weak self] result in
+                self?.lastProcessResult = [self?.lastProcessResult, result].compactMap { $0 }.joined(separator: " ")
+            }
+        }
     }
 
     private func isBusyForProcessControl(_ tool: ToolID) -> Bool {
