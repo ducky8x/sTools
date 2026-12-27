@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="author" content="sTools project">
+<title>sTools · A macOS Toolkit for Minecraft Speedrunning</title>
+<style>
+  :root { color-scheme:light; color:#000; background:#fff; }
+  body { margin:0; font:11.5pt/1.16 "Times New Roman", Times, serif; }
+  h1,h2,h3,p,figure,ol { margin:0; }
+  header { text-align:center; margin:0 0 21pt; }
+  h1 { font-size:18pt; line-height:1.12; margin-bottom:11pt; }
+  .byline { font-size:11pt; }
+  .abstract { margin:0 23pt 16pt; font-size:11pt; }
+  .abstract p { margin-bottom:7pt; }
+  h2 { font-size:13pt; margin:0 0 5pt; break-after:avoid; }
+  h3 { font-size:11.5pt; margin:9pt 0 4pt; break-after:avoid; }
+  section + section { margin-top:13pt; }
+  p { widows:3; orphans:3; }
+  section > p + p { text-indent:1em; }
+  a { color:inherit; }
+  .cite { text-decoration:none; font-size:.85em; white-space:nowrap; }
+  figure { margin:7pt auto; break-inside:avoid; }
+  figure svg { display:block; width:100%; }
+  svg .line { fill:none; stroke:#000; stroke-width:1; }
+  svg text { fill:#000; font-size:13px; }
+  svg .small { font-size:11.5px; }
+  figcaption, caption { font-size:9.8pt; line-height:1.16; }
+  figcaption { margin-top:4pt; }
+  .graphic { width:min(100%,380pt); }
+  table { width:100%; border-collapse:collapse; font-size:10.25pt; line-height:1.16; }
+  th, td { text-align:left; padding:3.5pt 6pt; vertical-align:top; }
+  thead { border-block: .8pt solid; }
+  tbody tr { border-bottom:.45pt solid; }
+  tbody th { font-weight:normal; }
+  .layers th:not(:first-child), .layers td { text-align:center; }
+  .results { margin:8pt 0 6pt; break-inside:avoid; }
+  .results th:nth-child(1) { width:28%; }
+  .results caption { text-align:left; margin-bottom:4pt; }
+  .references h2 { font-size:11.5pt; }
+  .sources { padding:0; list-style:none; font-size:9.5pt; line-height:1.20; }
+  .sources li + li { margin-top:2pt; }
+  @page {
+    size:letter; margin:53pt 91pt 53pt;
+    @bottom-center { content:counter(page); font:10pt "Times New Roman", Times, serif; color:#000; }
+  }
+  @page :first { margin-top:76pt; }
+  @media print {
+    nav {display:none}
+    html { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    .page-start { break-before:page; margin-top:0; }
+  }
+  @media screen {
+    body { font:18px/1.52 Georgia,serif; color:#271f1b;background:#fffcf4; }
+    nav {display:flex;max-width:760px;margin:auto;justify-content:space-between;padding:22px 20px;font:600 15px system-ui}
+    nav a {padding:11px 0}
+    h1 {font-size:clamp(30px,5vw,42px);line-height:1.1}
+    h2 {font-size:28px;margin:32px 0 14px}
+    h3 {font-size:21px;margin:30px 0 12px}
+    .abstract {margin:20px 0;font-size:17px}
+    figure,table {margin-block:25px}
+    figcaption,caption, .sources {font-size:15px;line-height:1.42}
+    .graphic{width:100%}
+    section > p + p{text-indent:0;margin-top:14px}
+    table{font-size:clamp(12px,2vw,16px);line-height:1.35}
+    th,td{padding:7px 3px}
+    .layers{table-layout:fixed;overflow-wrap:anywhere}
+    svg{height:auto}
+
+    article { width:min(calc(100% - 38px), 510pt); margin:0 auto; padding:42px 0; }
+    .page-start { margin-top:22pt; }
+  }
+</style>
+</head>
+<body>
+<nav><a href="./">← sTools</a><a href="white-paper.pdf" download>Download PDF ↓</a></nav>
+<article aria-labelledby="title">
+<header>
+  <h1 id="title">sTools · A macOS Toolkit for<br>Minecraft Speedrunning</h1>
+  <p class="byline">sTools project<br>Version 1.0.0 · Build 1861 · December 26, 2026</p>
+</header>
+<div class="abstract" role="doc-abstract" aria-label="Abstract">
+  <p><strong>Abstract.</strong> sTools combines seven tools for Minecraft speedrunning on macOS. It limits shortcuts to selected apps, runs rules when a game starts and lets runners draft layouts offline. A model matched all 768 synthetic key pairs. A separate experimental client passed 671 synthetic callback checks. Neither experiment established latency, recovery after a restart, or competition approval.</p>
+  <figure aria-labelledby="fig1-caption">
+    <svg viewBox="0 0 450 91" role="img" aria-labelledby="fig1-title fig1-desc">
+      <title id="fig1-title">One timer shortcut in two apps</title><desc id="fig1-desc">In sTools, a Minecraft-only shortcut starts the timer while Minecraft is frontmost. When a browser is frontmost, the same key goes to the browser.</desc>
+      <defs><marker id="a1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs>
+      <g class="line">
+        <rect x="3" y="29" width="133" height="34"/><rect x="172" y="7" width="119" height="29"/><rect x="172" y="56" width="119" height="29"/>
+        <rect x="322" y="7" width="125" height="29"/><rect x="322" y="56" width="125" height="29"/>
+        <path d="M136 46H153V21.5H171" marker-end="url(#a1)"/><path d="M153 46V70.5H171" marker-end="url(#a1)"/>
+        <path d="M291 21.5H321" marker-end="url(#a1)"/><path d="M291 70.5H321" marker-end="url(#a1)"/>
+      </g>
+      <g text-anchor="middle"><text x="69.5" y="43">Press timer shortcut</text><text class="small" x="69.5" y="56">set to Minecraft only</text><text x="231.5" y="26">Minecraft in front</text><text x="231.5" y="75">Browser in front</text><text x="384.5" y="26">Starts timer</text><text x="384.5" y="75">Browser gets key</text></g>
+    </svg>
+    <figcaption id="fig1-caption"><strong>Figure 1.</strong> A Minecraft-only shortcut starts the timer in the game. In the browser, the same key reaches the browser.</figcaption>
+  </figure>
+</div>
+<section aria-labelledby="intro">
+  <h2 id="intro">1. Introduction</h2>
+  <p>A runner may want to start a timer only in Minecraft but switch Karabiner profiles anywhere. The Mac app separates those decisions. This paper describes how it recognizes the game, manages a session, and limits which keys it registers. A separate experiment explores remapping inside the game.<a class="cite" href="#ref-1">[1]</a></p>
+</section>
+<section aria-labelledby="background">
+  <h2 id="background">2. Background</h2>
+  <p>sTools is a native Swift application for macOS 15 and later. Its intended setup is Minecraft Java Edition 1.16.1, launched directly or through Prism Launcher. A runner can use the overlays without installing the experimental client. Karabiner-Elements 16 or later is required for live profile edits. The stronghold overlay needs Ninjabrain Bot with its API enabled.</p>
+  <p>Shortcut scope, key mapping and cursor lock answer different questions. Changing a global Karabiner profile changes mappings outside Minecraft too. A profile shortcut can be scoped without scoping the profile itself. Pointer visibility alone cannot establish cursor lock.</p>
+  <p>sTools finds game windows by inspecting Java processes and their Accessibility windows. macOS app and window notifications tell it when to look again. That works for placing overlays, but a Java identifier and window title cannot prove which window received a specific key. A second Java window can have the same title.<a class="cite" href="#ref-1">[1]</a></p>
+</section>
+<section class="page-start" aria-labelledby="design">
+  <h2 id="design">3. System design</h2>
+  <h3>3.1 One app, seven tools</h3>
+  <p>Crosshair draws on the pixel grid. Timer Overlay counts down. NBB Overlay displays Ninjabrain Bot results. Screen Recording combines video, audio and overlays. Window Backdrop fills the space behind the game. Key Rebinder edits Karabiner profiles. Process Control runs session rules and samples resource use.</p>
+  <figure class="graphic" aria-labelledby="fig2-caption">
+    <svg viewBox="0 0 475 150" role="img" aria-labelledby="fig2-title fig2-desc">
+      <title id="fig2-title">sTools architecture</title><desc id="fig2-desc">AppModel coordinates the tools and applies Process Control rules. Each controller uses shared views and macOS services, but the controllers do not import one another.</desc>
+      <defs><marker id="a2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs>
+      <g class="line">
+        <rect x="150" y="3" width="175" height="24"/>
+        <rect x="4" y="52" width="148" height="55"/><rect x="163.5" y="52" width="148" height="55"/><rect x="323" y="52" width="148" height="55"/>
+        <rect x="73" y="126" width="329" height="22"/>
+        <path d="M237.5 27V51" marker-end="url(#a2)"/><path d="M237.5 39H78V51" marker-end="url(#a2)"/><path d="M237.5 39H397V51" marker-end="url(#a2)"/>
+        <path d="M78 107V118H397V107"/>
+        <path d="M237.5 107V125" marker-end="url(#a2)"/>
+      </g>
+      <g text-anchor="middle">
+        <text x="237.5" y="19">Session rules · AppModel</text>
+        <text x="78" y="68">Overlay controllers<tspan class="small" x="78" dy="14">Crosshair, Timer Overlay</tspan><tspan class="small" x="78" dy="13">and NBB Overlay</tspan></text>
+        <text x="237.5" y="68">Window controllers<tspan class="small" x="237.5" dy="14">Screen Recording</tspan><tspan class="small" x="237.5" dy="13">and Window Backdrop</tspan></text>
+        <text x="397" y="68">Key Rebinder controller<tspan class="small" x="397" dy="14">Keyboard editor and</tspan><tspan class="small" x="397" dy="13">Karabiner configuration</tspan></text>
+        <text x="237.5" y="141">Shared UI (STDesign) and macOS services (STPlatform)</text>
+      </g>
+    </svg>
+    <figcaption id="fig2-caption"><strong>Figure 2.</strong> The app shell connects the controllers. Shared services handle windows, permissions, hotkeys, and settings.</figcaption>
+  </figure>
+  <p>Process Control can open selected apps and set tool switches at the start of a session. After the last game quits, it respects manual overrides and checks process identity before asking apps it opened to quit. All rules are opt-in.</p>
+  <p>The three overlays draw in transparent windows above the game and let clicks pass through. The NBB Overlay reads predictions from Ninjabrain Bot on the local machine. Window Backdrop sits behind the game to cover the surrounding desktop. The recorder combines selected sources on its own canvas, so its output depends on the recording layout.</p>
+  <h3>3.2 Register shortcuts where they are needed</h3>
+  <p>Under Hotkeys, edit a shortcut to select the app default, Minecraft only, sTools and Minecraft, or Everywhere. sTools checks scope before registering the shortcut with macOS. Checking only when the action runs could still swallow the key in another app.</p>
+  <figure class="graphic" aria-labelledby="fig3-caption">
+    <svg viewBox="0 0 475 78" role="img" aria-labelledby="fig3-title fig3-desc">
+      <title id="fig3-title">Shortcut registration on a focus change</title><desc id="fig3-desc">When focus or settings change, resolve the saved override or the app default. Register eligible shortcuts and remove registrations that are no longer eligible.</desc>
+      <defs><marker id="a3" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs>
+      <g class="line"><rect x="3" y="24" width="115" height="29"/><rect x="151" y="24" width="137" height="29"/><rect x="336" y="4" width="136" height="26"/><rect x="336" y="48" width="136" height="26"/><path d="M118 38.5H150" marker-end="url(#a3)"/><path d="M288 38.5H312V17H335" marker-end="url(#a3)"/><path d="M312 38.5V61H335" marker-end="url(#a3)"/></g>
+      <g text-anchor="middle"><text x="60.5" y="36">Focus or settings<tspan x="60.5" dy="12">change</tspan></text><text x="219.5" y="42.5">Resolve shortcut scope</text><text x="404" y="21">Register if in scope</text><text x="404" y="59">Unregister if<tspan x="404" dy="11">out of scope</tspan></text></g>
+    </svg>
+    <figcaption id="fig3-caption"><strong>Figure 3.</strong> sTools registers eligible shortcuts when focus changes and releases the others.</figcaption>
+  </figure>
+  <h3>3.3 Restore the pointer on focus loss</h3>
+  <p>Crosshair can replace the system arrow in Minecraft’s menus. It uses private macOS APIs for the replacement, checks for them at runtime, and restores the arrow at launch if a previous session left it behind. The app hides the centered overlay before restoring the arrow when Minecraft loses focus in pointer mode.<a class="cite" href="#ref-1">[1]</a></p>
+</section>
+<section class="page-start" aria-labelledby="session">
+  <h3 id="session">3.4 A session can span more than one game</h3>
+  <p>A runner opens a second Minecraft window before closing the first. A rule tied to every window opening could launch the same app twice. A rule tied to every close could stop a tool mid-run. Process Control tracks each game by process ID and launch time. It starts one session with the first new game and ends it when the last game exits.</p>
+  <figure aria-labelledby="timeline-caption">
+    <svg class="graphic" viewBox="0 0 480 117" role="img" aria-label="Game A and game B overlap. There is one session start and one end.">
+      <g class="line"><path d="M96 21V108M439 21V108" stroke-dasharray="3 3"/><rect x="96" y="29" width="191" height="15"/><rect x="207" y="56" width="232" height="15"/><path d="M96 96h343" stroke-width="4"/></g>
+      <text x="7" y="41">Game A</text><text x="7" y="68">Game B</text><text x="7" y="100">Session</text>
+      <text text-anchor="middle" x="96" y="14">Start rules</text><text text-anchor="middle" x="439" y="14">Restore</text>
+      <text text-anchor="middle" x="266" y="110" class="small">One session</text>
+    </svg>
+    <figcaption id="timeline-caption"><strong>Figure 4.</strong> Switching Spaces, hiding a window or losing focus does not end the session. Games already open when monitoring starts establish a baseline.</figcaption>
+  </figure>
+  <h3>3.5 What Turn on does</h3>
+  <p>For Timer Overlay, Turn on starts the saved countdown. For Screen Recording, it starts the recording sequence with the configured delay and sources. The recorder checks permission first. It reports success after writing a frame. A paused timer, a running capture or an unanswered save prompt stays undisturbed.</p>
+  <p>Rules start off and stay out of settings transfers. Build 1861 clears the older recorder enable rule because it previously promised no capture. A runner must select Turn on again. Restoring switches after the game never starts a recording or countdown. Active runs continue.</p>
+  <p>For a regular app, automatic quit requires the exact instance sTools opened. A pre-existing or manually relaunched copy stays open. The separate Ninjabrain Bot rule checks for a running copy before asking Java Launcher to open the chosen JAR. It never closes the bot.</p>
+  <p>Each shortcut stores its own optional scope. A runner can keep a timer shortcut inside Minecraft and select Everywhere for Next profile. This controls when the shortcut fires. The Karabiner profile it selects can continue to affect other apps after a focus change.</p>
+  <h3>3.6 Reading the usage table</h3>
+  <p>While visible, the table samples every two seconds. CPU measures one logical core as 100%. Memory shows the physical footprint of each regular app’s main process. The system estimate subtracts free and inactive pages from physical RAM. It also reflects helpers, services and kernel memory. Compression and shared pages make the two measurements unsuitable for addition.</p>
+  <p>For example, suppose a Mac has 24 GB of RAM and 6 GB of free and inactive pages. The estimate is 18 GB, even if the visible rows total only 3.5 GB. The difference cannot be assigned to a single process. Sorting uses raw readings, with missing values last. Three consecutive high samples trigger a warning. A warning never stops an app.</p>
+</section>
+<section class="page-start" aria-label="System design, continued">
+  <h3>3.7 Preview a layout without applying it</h3>
+  <p>The read-only Key Rebinder preview shows what supported entries from a Karabiner profile would send. It doesn’t apply them or change the active global profile. Rule-planning tests use temporary configuration files. For an ordinary app, a bundle identifier can identify the app. For Minecraft, the decision model instead requires a known process, its launch identity, and an exact window match for the current press. The model takes that evidence as an input; it does not obtain it from macOS.</p>
+  <p>The editor saves six local drafts. Select a cursor mode, modifier and key to inspect its mapping and source. Original key overrides an inherited mapping. Letter mappings can be exported for the separate prototype. No draft changes macOS input.</p>
+  <figure class="graphic" aria-labelledby="fig4-caption">
+    <table class="layers" aria-label="Six draft layers">
+      <thead><tr><th scope="col">Cursor mode</th><th scope="col">Normal</th><th scope="col">Shift</th><th scope="col">Option</th></tr></thead>
+      <tbody><tr><th scope="row">In game · locked</th><td>Base map</td><td>Normal if unset</td><td>Normal if unset</td></tr><tr><th scope="row">Menus &amp; inventory · unlocked</th><td>Base map</td><td>Normal if unset</td><td>Normal if unset</td></tr></tbody>
+    </table>
+    <figcaption id="fig4-caption"><strong>Figure 5.</strong> The six draft layers for inventory searches and play. An unset modifier layer inherits only from Normal in the same row. Unsupported modifier combinations pass through in the model.</figcaption>
+  </figure>
+  <figure class="graphic" aria-labelledby="fig-editor-caption">
+    <svg viewBox="0 0 475 82" role="img" aria-labelledby="fig-editor-title fig-editor-desc">
+      <title id="fig-editor-title">Layer editor, in miniature</title><desc id="fig-editor-desc">Select Menus and inventory, then Shift. Select the Q key to see that its output R is inherited from Normal in Menus and inventory. This is an editing view, not a live remapper.</desc>
+      <g class="line">
+        <rect x="3" y="3" width="201" height="23"/><rect x="216" y="3" width="142" height="23"/>
+        <path d="M62 3V26M268 3V26M305 3V26"/>
+        <rect x="3" y="38" width="39" height="40" stroke-width="1.9"/><rect x="49" y="38" width="39" height="40"/><rect x="95" y="38" width="39" height="40"/>
+        <rect x="151" y="38" width="321" height="40"/>
+      </g>
+      <g text-anchor="middle"><text x="32" y="18">In game</text><text x="133" y="18" font-weight="bold">Menus &amp; inventory</text><text x="242" y="18">Normal</text><text x="287" y="18" font-weight="bold">Shift</text><text x="331" y="18">Option</text><text class="small" x="414" y="18">Editing only</text><text x="22.5" y="54" font-weight="bold">Q</text><text class="small" x="22.5" y="69">R</text><text x="68.5" y="54">W</text><text x="114.5" y="54">E</text></g>
+      <text x="162" y="54">Q sends R</text><text class="small" x="162" y="69">Inherited from Menus &amp; inventory › Normal</text>
+    </svg>
+    <figcaption id="fig-editor-caption"><strong>Figure 6.</strong> Editor schematic. Choose a mode and modifier, then select a key to see its effective output and where it comes from.</figcaption>
+  </figure>
+  <h3>3.8 Keep repeats and releases tied to the original press</h3>
+  <p>If the runner holds a key while switching windows, the release must match the output sent on key-down. The development model saves the connection, selected output, and destination on press. A repeat or release cannot use a different destination. If delivery cannot be confirmed, the model keeps track of the unresolved release and blocks unsafe delivery instead of guessing.</p>
+  <figure class="graphic" aria-labelledby="fig5-caption">
+    <svg viewBox="0 0 475 90" role="img" aria-labelledby="fig5-title fig5-desc">
+      <title id="fig5-title">A held key through a focus switch</title><desc id="fig5-desc">A press of Q in the inventory maps to R down in the original window. Focus changes while Q is held. Its release still belongs to R in the original window, and cannot be delivered to the new window.</desc>
+      <defs><marker id="a5" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z"/></marker></defs>
+      <g class="line"><path d="M13 34H463" marker-end="url(#a5)"/><path d="M78 28V40M237 28V40M395 28V40M78 66V71H395V66"/></g>
+      <g text-anchor="middle"><text x="78" y="19">Press Q in inventory</text><text x="237" y="19">Focus changes</text><text x="395" y="19">Release Q</text><text x="78" y="56">R goes down</text><text x="237" y="56">Q stays held</text><text x="395" y="56">R is owed an up</text><text class="small" x="237" y="86">Keep the original output and window</text></g>
+    </svg>
+    <figcaption id="fig5-caption"><strong>Figure 7.</strong> This example illustrates the model’s intended behavior. If the original window cannot be reached, the model holds the release as unresolved.</figcaption>
+  </figure>
+  <h3>3.9 A possible native backend</h3>
+  <p>A permitted Quartz event tap can modify an ordinary key event along its existing path.<a class="cite" href="#ref-3">[3]</a> A process-targeted tap would not by itself identify a window inside that process. A DriverKit virtual keyboard would add entitlement and distribution work without revealing when Minecraft locks its cursor.<a class="cite" href="#ref-4">[4]</a> Neither option establishes input-to-game latency. The editor does not type search strings, repeat keys for the runner, or select recipes.</p>
+</section>
+<section class="page-start" aria-labelledby="experiment">
+  <h2 id="experiment">4. Experiment</h2>
+  <p><strong>Question.</strong> Given an explicit cursor mode and focus state, does the model choose the expected output and pair it with the correct release?</p>
+  <p><strong>Method.</strong> Feed the model one symbolic key across three supplied modes (game, menu, unknown), two focus states, two freshness states, two pointer-visibility states, and 32 modifier masks. For each case, compare both the press and the release with the expected output. Then drop the held-key table between press and release as a negative control. A separate Swift suite uses a fake backend to check routing, collisions, cancellation, and unresolved releases.</p>
+  <table class="results">
+    <caption><strong>Table 1.</strong> What the tests establish, and where their evidence stops.</caption>
+    <thead><tr><th scope="col">Check</th><th scope="col">Observed result</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Layer-selection matrix</th><td>0 mismatches in 768 synthetic press-and-release cases.</td></tr>
+      <tr><th scope="row">Restart control</th><td>After losing the table, the simple simulation could not pair the original release. A new process alone does not recover it.</td></tr>
+      <tr><th scope="row">Focused Swift suite</th><td>23 tests passed across four suites, including 13 held-key tests with fake delivery. A blocked release remains unresolved.</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Mac build.</strong> The suite ran twice with 3,528 tests per run. Each run had five focus cancellations, one known animation issue and no unexpected failures. Tests used simulated sessions and a blank recording canvas.</p>
+  <p><strong>Separate client test.</strong> An offline Minecraft 1.16.1 prototype passed 671 synthetic callback checks with an exported layout. The prototype is outside the Mac release. Its callbacks do not measure hardware latency or verify ranked play.</p>
+  <p><strong>Limits.</strong> These tests use simulated inputs. They do not establish behavior under load, through a restart or across all game and inventory transitions.</p>
+</section>
+<section aria-labelledby="conclusion">
+  <h2 id="conclusion">5. Conclusion</h2>
+  <p>The Mac app controls shortcut registration and game sessions, and exports draft layouts. Automatic layout switching remains out of scope. Verify competition rules separately for each event and input configuration.<a class="cite" href="#ref-2">[2]</a></p>
+  <p>Settings and recordings stay local. Process Control rules stay out of exported settings. Update checks contact GitHub and optional web sources can load pages. The tests do not establish performance for a particular game, audio setup or live update.<a class="cite" href="#ref-1">[1]</a><a class="cite" href="#ref-5">[5]</a></p>
+</section>
+<section class="references" aria-labelledby="references">
+  <h2 id="references">References</h2>
+  <ol class="sources">
+    <li id="ref-1">[1] <a href="https://github.com/ducky8x/sTools">sTools source and documentation</a>.</li>
+    <li id="ref-2">[2] <a href="https://mc.sr/rules">Minecraft: Java Edition leaderboard rules</a>.</li>
+    <li id="ref-3">[3] Apple, <a href="https://developer.apple.com/documentation/coregraphics/cgeventtapcallback">Quartz event-tap callback</a>.</li>
+    <li id="ref-4">[4] Apple, <a href="https://developer.apple.com/documentation/hiddriverkit">HIDDriverKit</a>.</li>
+    <li id="ref-5">[5] <a href="https://sparkle-project.org">Sparkle update framework</a>.</li>
+  </ol>
+</section>
+</article>
+</body>
+</html>

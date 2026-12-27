@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release notes · sTools 1.0.0</title><link rel="icon" href="images/icon.png"><link rel="stylesheet" href="style.css">
+<style>
+body{background:#ffefd3;color:var(--ink)}
+article,nav{width:min(88%,720px);margin:auto}nav{display:flex;align-items:center;justify-content:space-between;padding:35px 0;border-bottom:1px solid #26172133}
+nav a{font-weight:600;padding-block:12px}
+article{padding:64px 0}
+h1{font-size:clamp(48px,10vw,96px);margin-bottom:24px}
+h2{font-size:clamp(30px,5vw,44px);margin:46px 0 18px;line-height:1.06;letter-spacing:-.03em}
+p,li{font-size:18px;line-height:1.6;letter-spacing:-.015em;margin-block:14px}
+ul{padding-left:20px}li{padding:0;border:0;margin:6px 0}li::before{content:none}
+h1+p{font:500 14px/1.6 Menlo,monospace}
+.button{margin-top:28px}
+.paperLink{display:flex;align-items:center;gap:clamp(18px,5vw,36px);margin-top:56px;padding-top:36px;border-top:1px solid #26172830;font:normal clamp(24px,5vw,38px)/1.12 DM,Georgia,serif;letter-spacing:-.025em}
+.paperLink img{width:clamp(90px,24vw,144px);height:auto;box-shadow:0 8px 22px #48221225}
+.paperLink:hover span{text-decoration:underline;text-underline-offset:5px}
+</style>
+</head>
+<body>
+<nav><a class="brand" href="index.html"><img src="images/icon.png" alt="" width="40" height="40">sTools</a><a href="release-notes.md" download>Save notes ↓</a></nav>
+<article>
+<h1>sTools 1.0.0</h1>
+<p>Build 1861 · macOS 15 or later · Apple silicon and Intel</p>
+<h2>Start a run with Process Control</h2>
+<p>Press ⌃⌘7 to choose what happens when the first Minecraft game opens. Start a countdown, record a run, or launch an app. You can also pick a Ninjabrain Bot JAR. If the bot is already running, sTools leaves it alone.</p>
+<p><strong>Turn on now starts the countdown or recording.</strong> If you had an older Screen Recording rule, choose <strong>Turn on</strong> again to opt in. All new rules start off and stay on this Mac.</p>
+<p>After the last game quits, sTools restores the switches it changed and can ask apps it opened to quit. Manual changes take priority. Active countdowns and recordings keep running. Switching Spaces won’t replay startup actions.</p>
+<p>Sort running apps by CPU or memory and set warnings for sustained high usage. The table shows each app’s main process. The Mac total also includes helpers, background services and macOS.</p>
+<h2>Give each shortcut its own reach</h2>
+<p>In <strong>Hotkeys</strong>, click <strong>Edit</strong> and choose <strong>Where this hotkey works</strong>. Keep the timer in Minecraft and let a Karabiner profile shortcut work everywhere. Imported shortcuts take effect immediately. Before you replace a shortcut, sTools shows where the replacement will work.</p>
+<h2>Other changes</h2>
+<ul><li>Crosshair restores the Mac pointer when Minecraft loses focus.</li><li>Key Rebinder supports six draft layers and exports letter mappings. Drafts leave live input unchanged. The experimental Minecraft mod is separate.</li><li>Home fits two Karabiner profile buttons in a narrow window.</li></ul>
+<p>Editing live profiles requires Karabiner-Elements 16 or later. Intel support is best effort. Check your event’s rules before using input tools in competition.</p>
+<p>This is the last planned feature release. Future updates will focus on fixes, security and compatibility.</p>
+<a class="button" data-download href="https://github.com/ducky8x/sTools/releases">View releases ↗</a>
+<aside aria-label="Further reading">
+  <a class="paperLink" href="white-paper.html">
+    <img src="images/white-paper-page-1.png" width="816" height="1056" loading="lazy" alt="">
+    <span>Read the sTools white paper ↗</span>
+  </a>
+</aside>
+</article></body></html>

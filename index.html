@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sTools — Minecraft speedrunning tools for Mac</title>
+<meta name="description" content="Seven native Mac tools for Minecraft Java Edition speedruns. Try a crosshair, countdown, Ninjabrain Bot overlay, recording, backdrop, key remapping and session rules.">
+<meta name="theme-color" content="#ffedcc">
+<link rel="icon" href="images/icon.png">
+<link rel="preload" href="fonts/DMSerifDisplay-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script defer src="valley.js"></script>
+<script defer src="site.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+<symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M17.1 12.7c0-2.2 1.8-3.4 2.6-4-1.3-1.9-3.2-2.1-3.9-2.1-1.7-.2-3.2 1-4 1-.9 0-2.1-1-3.5-1C6.5 6.7 4.7 7.8 3.7 9.4c-2 3.4-.5 8.5 1.4 11.2.9 1.3 1.9 2.6 3.3 2.5 1.3 0 1.8-.8 3.5-.8s2.2.8 3.6.8 2.3-1.3 3.2-2.6c1.1-1.6 1.6-3.1 1.6-3.2-.1-.1-3.2-1.3-3.2-4.6zM15.4 4.8c.8-1 1.4-2.4 1.2-3.8-1.2 0-2.7.8-3.6 1.8-.7.9-1.4 2.3-1.2 3.6 1.4.1 2.7-.6 3.6-1.6z"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5v14l12-7z"/></symbol>
+<symbol id="star" viewBox="0 0 13 13"><path fill="currentColor" stroke="none" d="M6 0h1v3h1v2h2v1h3v1h-3v1H8v2H7v3H6v-3H5V8H3V7H0V6h3V5h2V3h1z"/></symbol>
+<symbol id="git" viewBox="0 0 24 24"><path d="M7 21v-3.3c-2 .7-3.5.2-4.3-1.5-.3-.6-.6-.9-1.2-1.1M17 21v-3.8c0-1.3-.4-1.9-1-2.3 3.1-.4 5.3-1.8 5.3-6.2 0-1.3-.4-2.4-1.4-3.3.3-.9.3-2.2-.2-3.4-1.8 0-3.6 1.1-4.1 1.5a16 16 0 0 0-7.3 0C7.7 3.1 6 2 4.2 2c-.5 1.2-.5 2.5-.2 3.4-1 .9-1.4 2-1.4 3.3 0 4.4 2.2 5.8 5.4 6.2-.6.4-1 1.1-1 2.3"/></symbol>
+</svg>
+<a class="skip" href="#tools">Skip to tools</a>
+<header id="top">
+  <nav class="wrap">
+    <a class="brand" href="#top"><img src="images/icon.png" width="42" height="42" alt="">sTools</a>
+    <div id="links"><a href="#tools">Tools</a><a href="#setup">Install</a><a href="release-notes.html">Release notes</a></div>
+    <a class="github" href="https://github.com/ducky8x/sTools"><svg><use href="#git"/></svg>GitHub <svg class="external"><use href="#right"/></svg></a>
+    <button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></svg></button>
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <canvas id="valley" aria-hidden="true"></canvas>
+  <div class="wrap introduction">
+    <div class="intro">
+      <div class="eyebrow"><i></i> MINECRAFT <b>/</b> JAVA EDITION</div>
+      <h1>sTools<svg aria-hidden="true"><use href="#star"/></svg><svg aria-hidden="true"><use href="#star"/></svg></h1>
+      <p>Seven tools for Minecraft<br>speedrunners on Mac.</p>
+      <div class="actions">
+        <a class="button primary" data-download href="https://github.com/ducky8x/sTools/releases"><svg><use href="#apple"/></svg>View releases</a>
+        <a class="explore" href="#tools">Explore tools <svg><use href="#right"/></svg></a>
+      </div>
+      <div class="meta">1.0.0 preview <span>·</span> macOS 15+ <span>·</span> Apple silicon &amp; Intel</div>
+    </div>
+  </div>
+  <div class="wrap sceneControls">
+    <a href="#tools"><svg><use href="#right"/></svg> Scroll to explore</a>
+    <button id="motion" aria-label="Pause animations" title="Pause animations"><svg><use href="#pause"/></svg></button>
+  </div>
+</section>
+<section id="tools" class="section wrap">
+  <div class="eyebrow"><i></i> THE TOOLKIT</div>
+  <div class="heading"><h2>Try the tools.</h2><div class="pager"><span id="count">01 / 07</span><button id="prev" aria-label="Previous tool"><svg><use href="#right"/></svg></button><button id="next" aria-label="Next tool"><svg><use href="#right"/></svg></button></div></div>
+  <div class="showcase">
+    <nav id="toolList" aria-label="Choose a tool"></nav>
+    <div class="sample">
+      <div class="demoBar">
+        <div id="mode" role="group" aria-label="Preview mode">
+          <button aria-pressed="true">In sTools</button><button aria-pressed="false">Over game</button>
+        </div>
+        <button id="inspect" aria-haspopup="dialog">Expand app view ↗</button>
+      </div>
+      <div class="screen" id="screen" role="img">
+        <img id="appView" width="1914" height="1520" alt="">
+        <div id="scene" hidden>
+          <canvas id="land" width="720" height="420" aria-hidden="true"></canvas>
+          <img id="overlay" alt="">
+        </div>
+      </div>
+      <div id="choices" role="group" aria-label="Demo controls"></div>
+      <div aria-live="polite" aria-atomic="true"><h3 id="toolName">Crosshair</h3><p id="description">Place your crosshair at the center of the game. Switch to a custom pointer in menus.</p></div>
+      <dialog id="screenshot" aria-label="App screenshot">
+        <form method="dialog"><button id="zoom" type="button" aria-pressed="false">Zoom in</button><button autofocus>Close ×</button></form>
+        <div id="pan" tabindex="0" role="region" aria-label="App view"><img id="capture" width="1914" height="1520" alt=""></div>
+      </dialog>
+    </div>
+  </div>
+  <noscript>Enable JavaScript to try the interactive demos, or <a href="white-paper.html">read the white paper</a> for an overview of all seven tools.</noscript>
+</section>
+<section class="keys">
+  <div class="wrap split section">
+    <div><div class="eyebrow"><i></i> HOTKEYS</div><h2>One key.<br>Your rules.</h2>
+    <p>Start a timer in Minecraft and keep the same shortcut free for your browser. Set a profile key to work everywhere.</p>
+    <p>Choose a front app and a scope to see what ⌘2 does. In Hotkeys, choose <strong>Edit</strong> and set <strong>Where this hotkey works</strong>.</p></div>
+    <div class="hotDemo">
+      <img id="shortcut" loading="lazy" width="1080" height="880" src="demos/shortcut-minecraftOnly.png" alt="The sTools hotkey editor with ⌘2 set to Start Timer in Minecraft only.">
+      <div id="front" role="group" aria-label="Front app"><button aria-pressed="true">Minecraft</button><button aria-pressed="false">Browser</button></div>
+      <div id="keyscope" role="group" aria-label="Shortcut scope"><button aria-pressed="true">Minecraft only</button><button aria-pressed="false">Everywhere</button></div>
+      <p id="result" aria-live="polite">⌘2 starts the countdown.</p>
+    </div>
+  </div>
+</section>
+<section id="setup" class="section wrap split">
+  <div><div class="eyebrow"><i></i> GET STARTED</div><h2>Install sTools.</h2>
+    <p>For Minecraft Java Edition, built around 1.16.1 with the official launcher or Prism Launcher.</p>
+    <a class="button primary" data-download href="https://github.com/ducky8x/sTools/releases"><svg><use href="#apple"/></svg>View releases</a>
+    <p class="meta">macOS 15 or later · Intel support is best effort</p>
+  </div>
+  <ol>
+    <li><h3>Drag sTools into Applications.</h3><p>Open the disk image and drag the app onto the Applications folder.</p></li>
+    <li><h3>Open the app.</h3><p>sTools is self-signed and Apple hasn’t notarized it. If macOS blocks it, verify the download before using Open Anyway in System Settings → Privacy &amp; Security.</p></li>
+    <li><h3>Choose your tools.</h3><p>Follow the setup prompts for permissions. The NBB Overlay needs Ninjabrain Bot’s API. Editing live key mappings needs Karabiner-Elements 16 or later.</p></li>
+  </ol>
+</section>
+<section class="paper" id="white-paper" aria-labelledby="paper-title">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow"><i></i> WHITE PAPER</div>
+      <h2 id="paper-title">How sTools works.</h2>
+      <p>See how sTools follows Minecraft windows, registers shortcuts and handles a session from launch to quit.</p>
+      <a class="button" href="white-paper.html">Learn more <svg aria-hidden="true"><use href="#right"/></svg></a>
+    </div>
+    <a class="paperCover" href="white-paper.html">
+      <img src="images/white-paper-page-1.png" width="816" height="1056" loading="lazy" alt="Read the sTools white paper, A macOS Toolkit for Minecraft Speedrunning">
+    </a>
+  </div>
+</section>
+</main>
+<footer class="wrap"><a href="#top" class="brand"><img width="36" height="36" src="images/icon.png" alt="">sTools</a><span>Made by ducky</span><a href="release-notes.html">Release notes</a><a href="https://github.com/ducky8x/sTools">GitHub ↗</a></footer>
+</body>
+</html>
