@@ -39,6 +39,13 @@ struct KeyHotkeysBlock: View {
     struct Replacement: Equatable {
         let own: HotkeyBinding
         let combo: HotkeyCombo
+        let scope: HotkeyScope
+
+        var message: String {
+            let warning = HotkeyWording.replaceOwnKeyWarning(own, with: combo)
+            let typing = HotkeyWording.typingNote(for: combo, scope: scope)
+            return [warning, "Scope after replacement: \(scope.title).", typing].compactMap { $0 }.joined(separator: " ")
+        }
     }
 
     /// - Parameter draft: opens the editor with these choices (for tests and previews).
@@ -143,7 +150,7 @@ struct KeyHotkeysBlock: View {
         let place = Self.editorPlace(for: draft, among: hotkeys)
         let controls = Self.controls(for: draft, on: keyCode, controller: controller)
         VStack(alignment: .leading, spacing: 0) {
-            if let line = controller.hotkeyWhereLine {
+            if place == nil, let line = controller.hotkeyWhereLine {
                 whereLine(line)
             }
             if let note = controller.hotkeySourceNote(for: key) {
@@ -174,11 +181,11 @@ struct KeyHotkeysBlock: View {
         .confirmationDialog(
             replacing.map { HotkeyWording.replaceOwnKeyQuestion($0.own, with: $0.combo) } ?? "",
             isPresented: replaceQuestionIsShown, titleVisibility: .visible, presenting: replacing,
-            actions: { _ in
-                Button("Replace", role: .destructive) { save(replacingOwnHotkey: true) }
+            actions: { replacement in
+                Button("Replace", role: .destructive) { save(confirmed: replacement) }
                 Button("Cancel", role: .cancel) {}
             },
-            message: { replacement in Text(HotkeyWording.replaceOwnKeyWarning(replacement.own, with: replacement.combo)) })
+            message: { replacement in Text(replacement.message) })
     }
 
     private var replaceQuestionIsShown: Binding<Bool> {
@@ -253,9 +260,12 @@ struct KeyHotkeysBlock: View {
         let combo = draft.combo(on: keyCode)
         let center = controller.hotkeyCenter
         let problem = center.flatMap { draft.problem(on: keyCode, in: $0) }
-        let notes = center?.notes(for: combo) ?? []
+        let preview = center.map { draft.preview(on: keyCode, in: $0) }
         let controls = Self.controls(for: draft, on: keyCode, controller: controller)
         return VStack(alignment: .leading, spacing: 10) {
+            if let preview, let line = controller.hotkeyWhereLine(for: preview.scope) {
+                whereLine(line)
+            }
             Text(combo.displayString)
                 .stStyle(.body)
                 .foregroundStyle(theme.accent)
@@ -274,7 +284,7 @@ struct KeyHotkeysBlock: View {
             if let problem {
                 Text(problem).stStyle(.caption).foregroundStyle(STColor.danger)
             }
-            if !notes.isEmpty {
+            if let notes = preview?.notes, !notes.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
                         STNoteLine(note.text, tone: note.tone == .caution ? .caution : .note)
@@ -315,22 +325,17 @@ struct KeyHotkeysBlock: View {
         Binding(get: { draft?.profile }, set: { draft?.profile = $0 })
     }
 
-    /// Saves the draft: a new hotkey, or the one it changes while that is still on this key (never one the key
-    /// stopped sending, which would move it). A second key for one action alone, a tool's or a profile's, asks first
-    /// (`replacing`), and Replace saves it with `replacingOwnHotkey`, giving that action's own hotkey this key.
-    private func save(replacingOwnHotkey: Bool = false) {
+    private func save(confirmed: Replacement? = nil) {
         guard let draft, Self.editorPlace(for: draft, among: controller.hotkeys(on: key)) != nil else {
             self.draft = nil
             return
         }
-        let actions = draft.actions
-        if !replacingOwnHotkey, let keyCode = controller.hotkeyTarget(for: key).keyCode,
-           let own = controller.ownHotkeyReplaced(bySaving: actions, editing: draft.editing) {
-            replacing = Replacement(own: own, combo: draft.combo(on: keyCode))
+        if confirmed == nil, let keyCode = controller.hotkeyTarget(for: key).keyCode,
+           let center = controller.hotkeyCenter, let replacement = draft.preview(on: keyCode, in: center).replacement {
+            replacing = replacement
             return
         }
-        if controller.saveHotkey(on: key, editing: draft.editing, modifiers: draft.modifiers, actions: actions,
-                                 replacingOwnHotkey: replacingOwnHotkey) != nil {
+        if draft.save(on: key, in: controller, confirmed: confirmed) != nil {
             self.draft = nil
         }
     }
@@ -404,6 +409,30 @@ struct HotkeyDraft: Equatable {
 
     func combo(on keyCode: UInt16) -> HotkeyCombo {
         HotkeyCombo(keyCode: keyCode, modifiers: modifiers)
+    }
+
+    /// This editor never changes scope. Replace keeps the surviving hotkey’s override first, then the edited one’s.
+    @MainActor
+    func preview(on keyCode: UInt16, in center: HotkeyCenter)
+        -> (scope: HotkeyScope, notes: [HotkeyNote], replacement: KeyHotkeysBlock.Replacement?) {
+        let combo = combo(on: keyCode)
+        let own = center.ownHotkeyReplaced(bySaving: actions, editing: editing)
+        let scope = own?.scopeOverride ?? center.bindings.first { $0.id == editing }?.scopeOverride ?? center.scope
+        let replacement = own.map { KeyHotkeysBlock.Replacement(own: $0, combo: combo, scope: scope) }
+        return (scope, center.notes(for: combo, scope: scope), replacement)
+    }
+
+    /// An import or profile switch can change the scope or key while the dialog is open.
+    /// Leave the draft open for review if the confirmation no longer matches.
+    @MainActor
+    func save(on key: KarabinerEvent, in controller: KeyRebinderController,
+              confirmed: KeyHotkeysBlock.Replacement?) -> UUID? {
+        if let confirmed {
+            guard let code = controller.hotkeyTarget(for: key).keyCode, let center = controller.hotkeyCenter,
+                  preview(on: code, in: center).replacement == confirmed else { return nil }
+        }
+        return controller.saveHotkey(on: key, editing: editing, modifiers: modifiers, actions: actions,
+                                     replacingOwnHotkey: confirmed != nil)
     }
 
     /// What blocks saving, in words: macOS keeps the combination, or another hotkey already uses it. Nil when

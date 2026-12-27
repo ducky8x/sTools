@@ -60,9 +60,11 @@ struct CrosshairOffsetRow: View {
             STSettingsRow("Offset X") {
                 STSlider(value: xBinding, in: -500...500, label: "Offset X", valueText: { "\(Int($0)) px" })
             }
+            .help("Offsets move the overlay. The menu pointer still clicks at its center or image anchor.")
             STSettingsRow("Offset Y") {
                 STSlider(value: yBinding, in: -500...500, label: "Offset Y", valueText: { "\(Int($0)) px" })
             }
+            .help("Offsets move the overlay. The menu pointer still clicks at its center or image anchor.")
         }
     }
 

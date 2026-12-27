@@ -31,10 +31,10 @@
   <a href="#license">License</a>
 </p>
 
-sTools is one native app with six tools: a crosshair, a countdown timer, Ninjabrain Bot’s answer drawn over the game, a screen recorder, a backdrop behind the game and an editor for your Karabiner-Elements rebinds. Its overlays are click-through and never take focus from Minecraft. The app is always dark, in serif type with gold accents.
+sTools brings seven tools for Minecraft: Java Edition speedrunners into one native Mac app. Draw a crosshair, run a countdown, see Ninjabrain Bot’s answer, record a run, add a backdrop, edit Karabiner profiles, or prepare your apps and tools for a session. Overlays let clicks through and keep Minecraft in focus.
 
 <p align="center">
-  <img src="docs/images/key-rebinder.png" alt="The Key Rebinder page: the sidebar with Home, Hotkeys and the six tools, and a drawn keyboard and mouse with Caps Lock rebound to F3 in gold, Minecraft’s keybinds in small capitals under the keys, gold rings on the keys of sTools hotkeys and red dots where the checker found a problem">
+  <img src="docs/images/key-rebinder.png" alt="Key Rebinder showing a keyboard and mouse, Caps Lock mapped to F3, and a checker warning about the duplicate F3 output">
 </p>
 
 ## The tools
@@ -47,13 +47,14 @@ sTools is one native app with six tools: a crosshair, a countdown timer, Ninjabr
 | 4 | Screen Recording | Records Minecraft and your other sources on one canvas, a web page’s own sound included. | Accessibility, Screen & System Audio Recording |
 | 5 | Window Backdrop | Hides everything behind the Minecraft window with a color, gradient, image, GIF or video. | Accessibility |
 | 6 | Key Rebinder | Shows and edits your rebinds on a drawn keyboard and mouse. | Karabiner-Elements 16+, to edit |
+| 7 | Process Control | Watches CPU and memory use and manages apps and tool switches for a Minecraft session. | Accessibility for session rules |
 
-Each tool has a page with its settings, the rarely needed ones under **Advanced**. Switch tools on and off from the sidebar, from Home or from their pages. Around them:
+Each tool has a page with its settings, the rarely needed ones under **Advanced**. The five switchable tools have controls in the sidebar, on Home and on their pages.
 
-- **Home.** Every tool at a glance, in sidebar order, with its status, its switch and its key, which you can set right there. Minecraft, Ninjabrain Bot and Karabiner-Elements are drawn as small pictures that light up gold when they’re ready, and one click switches Karabiner-Elements to another profile.
-- **Hotkeys.** Your own keys, alone or with ⌃ ⌥ ⇧ ⌘, switch tools on and off, start the timer, start or stop a recording, and switch Karabiner-Elements to a given profile or the next one. A new install has ⌘1–⌘5, one per tool in sidebar order. They work only while sTools or Minecraft is in front, so a browser keeps its own ⌘1, and by default they still fire with Shift or Control held, as when you sneak or sprint. Set a tool’s key on Home or on its page, a profile’s on Home’s Key Rebinder tile, and everything else on the Hotkeys page.
-- **The Prologue.** On first launch it walks you through each permission, Ninjabrain Bot and Karabiner-Elements, then has you try every tool. Help ▸ Replay Introduction runs it again.
-- **Settings.** Open at login, sounds, Reduce animations, text size, accent color, update options, export and import of everything as one file, resetting, and Copy Diagnostics for bug reports.
+- **Home.** The six original tools at a glance, in sidebar order, with its status, its switch and its key, which you can set right there. Minecraft, Ninjabrain Bot and Karabiner-Elements are drawn as small pictures that light up gold when they’re ready, and one click switches Karabiner-Elements to another profile.
+- **Hotkeys.** Your own keys, alone or with ⌃ ⌥ ⇧ ⌘, switch tools on and off, start the timer, start or stop a recording, and switch Karabiner-Elements to a given profile or the next one. A new install has ⌘1–⌘5, one per tool in sidebar order. By default they work while sTools or Minecraft is in front, so a browser keeps its own ⌘1. Use **Where this hotkey works** to keep the app default or set a shortcut to **Minecraft only**, **In sTools and Minecraft**, or **Everywhere**. By default, shortcuts still fire with Shift or Control held, as when you sneak or sprint. Set a tool’s key on Home or on its page, a profile’s on Home’s Key Rebinder tile, and everything else on the Hotkeys page.
+- **The Prologue.** On first launch it walks you through each permission, Ninjabrain Bot and Karabiner-Elements, then offers tool trials. Help ▸ Replay Introduction runs it again.
+- **Settings.** Open at login, sounds, Reduce animations, text size, accent color, update options, settings export and import, resetting, and Copy Diagnostics for bug reports.
 
 Close the window and your tools keep running; click the Dock icon to bring it back. Quitting turns everything off.
 
@@ -156,7 +157,7 @@ macOS has no public call for replacing the arrow, so the swap (`PointerSwap`, in
 
 A registered pointer outlives the process that set it. Before it applies its own, sTools copies macOS’s arrow into `Cursor/Originals` in its support folder, only while nothing of its own is applied, so the copy is never its own pointer. Then it writes a marker, `Cursor/applied`, and restoring removes it. After a crash or a force quit the marker is still there, so the next launch restores the saved arrow before any tool starts; until then, or until you log out, the arrow stays the crosshair. Restoring can also undo part of another cursor app’s changes, and the page says so.
 
-The arrow is swapped only when something changes: Minecraft coming to or leaving the front, the switch, a setting that changes the crosshair’s look, the Crosshair’s display moving to another scale, quitting (`applicationWillTerminate` as well as the usual shutdown) and Reset sTools. Opening and closing a menu swaps nothing; it only hides and shows the overlay.
+The arrow is swapped only when something changes: Minecraft coming to or leaving the front, the switch, a setting that changes the crosshair’s look, the Crosshair’s display moving to another scale, quitting (`applicationWillTerminate` as well as the usual shutdown) and Reset sTools. When Minecraft loses focus in pointer mode, sTools restores the arrow and hides the centered crosshair. Opening and closing a menu swaps nothing; it only hides and shows the overlay.
 
 Every swap goes through a `CursorSwapping` protocol and every read through `PointerVisibilityWatching`. Tests use fakes, because the real swapper changes the pointer for the whole Mac. A test fails if any file under `Tests/` or `Benchmarks/` names the real swapper, and the real one does nothing inside a test process.
 
@@ -192,7 +193,7 @@ The recorder is four stages: capture, a frame clock and compositor, an encoder, 
 
 **Web page sound.** A web page’s sound isn’t in its captured picture. It plays from WebKit’s helper processes, which launchd starts, so their parent says nothing about whose they are. Core Audio lists each by a process ID and a bundle ID that starts with `com.apple.WebKit.`, the same for Safari’s tabs as for sTools’, and no public call says which app a helper works for. macOS does keep that for every process, and sTools reads it through a system call that has no public header, looked up by name when first needed and never linked. `ProcessTapCapture` in its `ownWebViews` mode taps the audio processes whose bundle ID starts that way and that work for sTools, or for the program that started it when sTools runs from a terminal or a debugger. Other apps’ helpers, sTools’ own process (its interface sounds and the Timer alarm) and any helper the call can’t answer for are left out: no sound rather than another app’s. On a Mac without the call, a note says the page’s sound couldn’t start, and the page is recorded without it. Helpers come and go as pages load and close, so once a second the capture compares the helpers that exist with the ones its tap listens to and rebuilds the tap when they differ. The first sound after a change can start up to a second late. WebKit plays all of an app’s pages from one helper, so the pages share one switch, one volume and one track, named for the page’s host (`twitch.tv`) or “Web pages” when there are several.
 
-**Arming and stopping.** Switching the tool on arms its sources and the page shows the live composite; Record starts the writer. Stop switches the tool and every source off at once, camera light included, finishes the file, and then a non-activating panel of its own, one window level above the overlays, asks for a name and Save or Delete (Delete asks once more). Each arming owns its sources (`CaptureRig`), and a `CaptureStartGate` makes a stop that arrives mid-start win. A start that is canceled or fails says so over the game and switches the tool off.
+**Starting and stopping.** Turning on the sidebar switch starts a recording, just like pressing Record. Stop switches the tool and every source off at once, camera light included, finishes the file, and then a non-activating panel of its own, one window level above the overlays, asks for a name and Save or Delete (Delete asks once more). Each session owns its sources (`CaptureRig`), and a `CaptureStartGate` makes a stop that arrives mid-start win. A start that is canceled or fails says so over the game and switches the tool off.
 
 ### Window Backdrop
 
@@ -223,11 +224,30 @@ A `DirectoryWatcher` on Karabiner’s folder notices edits made elsewhere. `kara
 
 The key list (`Resources/KeyTable.json`) is generated by `scripts/generate-key-table.swift` from a checkout of Karabiner-Elements’ own key data, so keys have Karabiner’s names. Minecraft’s keybinds come from the game’s `options.txt`, read only. The live key tester sees events after Karabiner has rebound them, so it works backward through your current rebinds to the physical key. A local `NSEvent` monitor does the listening, so only keys that reach sTools’ own window count and no Input Monitoring permission is needed. The checker advises on duplicates, shadowed rules, chained rebinds and the remap rules (A.10.1–A.10.4); it never blocks a save.
 
+**Edit Layer Keybinds** saves drafts for two Minecraft modes (In Game and Menus & Inventory) and three modifier choices (Normal, Shift and Option). Drafts start with the selected Karabiner profile’s mappings. **Export Minecraft Layout…** writes letter-to-letter overrides (a–z) to a TSV file for an experimental Minecraft prototype that is not included in sTools. Drafts don’t affect live input. The app-layout preview is read-only; it doesn’t switch layouts when you change apps.
+
+### Process Control
+
+Open **Process Control** from the sidebar or press **⌃⌘7**. The default leaves all switches and apps alone. A session begins when sTools detects the first Minecraft game and ends after the last game quits. Switching Spaces, minimizing the window, or losing Accessibility doesn’t end a session. Starting sTools with a game already open establishes a baseline and skips launch actions.
+
+- **Tools.** Set a switch to turn on, turn off, or stay as it is. sTools restores the switches it changed unless you changed them yourself. For Timer Overlay and Screen Recording, **Turn on** starts the countdown or recording. Active countdowns and recordings keep running after Minecraft quits. If you previously set Screen Recording to turn on without recording, select **Turn on** again to opt in.
+- **Apps.** Choose **Add App** and enable **Open when Minecraft starts** for each app you want. **Close after the last game quits** asks only the copy opened by sTools to quit. Apps already running or relaunched by hand stay open. An app may ask you to save or refuse to quit.
+- **Ninjabrain Bot.** Turn on **Open Ninjabrain Bot with Minecraft** and choose your Ninjabrain Bot JAR. sTools asks Java Launcher to open the file when a new session starts. It skips this step if the bot is already running and leaves it open when the game quits. Use **Change JAR** after updating the bot.
+- **Running apps.** Click **CPU** or **Memory** to see the highest readings first. Click the same heading again to reverse the order, or click **App** to sort by name. Missing readings stay at the bottom.
+- **Usage.** While the page is visible it samples every two seconds. For an app, 100% CPU means one logical core. Memory is the main process’s physical footprint. The Mac total also includes helpers, background services and macOS, so the rows won’t add up to that total. Available Mac memory is an estimate based on free and inactive pages. A dash means the reading isn’t ready. GPU usage is unavailable.
+- **Warnings.** Choose a CPU or memory threshold for an app. Three consecutive high readings show a warning here. Quitting requires confirmation. Warnings don’t cap resource use.
+
+Process Control rules stay on this Mac. Importing settings can’t authorize another app to open or quit. Reset All Tools clears the rules without closing apps.
+
+<p align="center">
+  <img src="docs/images/process-control.png" alt="Process Control with Crosshair and Timer Overlay set to turn on when Minecraft starts">
+</p>
+
 ### Hotkeys
 
 `HotkeyCenter` registers keys with Carbon’s `RegisterEventHotKey` through a `HotkeyRegistering` protocol; tests use a fake that registers nothing. Registered this way a hotkey needs no permission of its own, and its key goes to sTools alone, so Minecraft never sees it. One application-wide handler receives presses and releases, each with the time macOS stamped on it.
 
-By default hotkeys work only while sTools or Minecraft is in front. Rather than listen everywhere and ignore presses, `HotkeyFrontAppWatcher` takes the registrations away when another app comes to the front, so that app gets its keys untouched (a browser’s ⌘1 still switches tabs), and puts them back when sTools or Minecraft returns. `NSWorkspace` activation notifications and the locator’s instances drive it, never a timer. Recognizing Minecraft needs Accessibility, so without it hotkeys work only in sTools unless Where hotkeys work is set to Everywhere. Hotkeys also pause while sTools listens for raw keys: a field recording a key, text being typed, the Key Rebinder’s tester.
+Each binding inherits the app-wide scope unless it has an override. `HotkeyFrontAppWatcher` registers only the shortcuts allowed in the front app, leaving the other combinations to that app. `NSWorkspace` activation notifications and the locator’s instances drive it, never a timer. Recognizing Minecraft needs Accessibility. Without it, **Minecraft only** bindings don’t register, **In sTools and Minecraft** bindings work only in sTools, and **Everywhere** still applies. Hotkeys also pause while sTools listens for raw keys: a field recording a key, text being typed, the Key Rebinder’s tester.
 
 macOS matches a hotkey’s modifiers exactly, so a bare ⌘1 stops working while you hold Shift to sneak or Control to sprint. Hotkeys ▸ Advanced ▸ Also fire while holding Shift or Control, on by default, makes `HotkeyCenter` register each hotkey’s key again with ⇧, ⌃ or both added to the modifiers it holds. A variant’s press is its hotkey’s own press, and a hotkey and its variants count as one key: while one is held, a press of another is a repeat. A variant is left out when the combination is taken (by another hotkey, or by an earlier hotkey’s variant) and when macOS keeps it (the screenshot shortcuts, ⌘Tab and the rest of `HotkeyCombo.reservedCombos`, plus ⌃⇧⌘3 and ⌃⇧⌘4) or refuses it. While sTools is in front, it is also left out when it is one of sTools’ own menu shortcuts: the Go menu’s ⌃⌘0–⌃⌘6 for Home and the tools, ⌃⌘H for Hotkeys, ⌘, for Settings, ⌘[ for Back and ⌘] for Forward. So a hotkey on ⌘1 also fires with Control held in the game, but not in sTools, where ⌃⌘1 opens a page. Variants exist only in what is registered: `hotkeys.json` never changes, and the option is a document of its own, `hotkeyHeldModifiers.json`, which isn’t written until you change it.
 
@@ -376,6 +396,10 @@ swift run -c release OverlayBench    # what the overlays cost in CPU, with fakes
 - `scripts/build-app.sh` signs only with a code-signing identity named `ducky8x` and refuses any other. On a Mac without it, run `scripts/make-signing-identity.sh` once to create a self-signed one, or pass `--adhoc` for a throwaway debug build. Release builds always need the identity.
 - A build made from this repository carries the update feed and the public update key from `packaging/Info.plist` and `packaging/sparkle-public-key.txt`. If you fork it, change both and make your own key with `scripts/make-update-key.sh`, or your copies will offer this project’s releases as updates.
 - Each change gets its own branch (`feat/`, `fix/`, `docs/`, `chore/`…), uses [Conventional Commits](https://www.conventionalcommits.org) and is merged into `main` with `git merge --no-ff`.
+
+## Maintenance
+
+1.0.0 is the planned final feature release. Maintenance updates will focus on bugs, security and compatibility with macOS. Please include your sTools build, macOS version and steps to reproduce when reporting an issue. Review any diagnostics before sharing them.
 
 ## License
 

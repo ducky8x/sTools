@@ -128,11 +128,12 @@ public struct SettingsBackup: Sendable {
     /// Writes all documents (and Images and Sounds) to `url` atomically.
     /// Files that are not valid document envelopes (moved-aside corrupt files, stray files) are left out.
     @discardableResult
-    public func export(to url: URL) async throws -> ExportSummary {
+    public func export(to url: URL, excluding localOnly: Set<String> = []) async throws -> ExportSummary {
         await flush()
         var documents: [String: Any] = [:]
         for item in try folder.items() where item.pathExtension == "json" {
             let name = item.deletingPathExtension().lastPathComponent
+            guard !localOnly.contains(name) else { continue }
             guard SettingsLayout.isValidDocumentName(name),
                 let data = try? Data(contentsOf: item),
                 let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

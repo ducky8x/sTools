@@ -55,6 +55,8 @@ struct SidebarView: View {
                 SidebarToolRow(model: model, tool: tool, namespace: selection)
                     .modifier(SidebarRowCenter(route: .tool(tool), glide: model.sidebarGlide))
             }
+            SidebarNavRow(model: model, title: "Process Control", route: .processControl, namespace: selection)
+                .modifier(SidebarRowCenter(route: .processControl, glide: model.sidebarGlide))
             Spacer(minLength: density.groupGap)
             SidebarNavRow(model: model, title: "Settings", route: .settings, namespace: selection)
                 .modifier(SidebarRowCenter(route: .settings, glide: model.sidebarGlide))

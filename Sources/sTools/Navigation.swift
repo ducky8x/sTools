@@ -7,6 +7,7 @@ enum Route: Hashable, Sendable {
     case home
     case hotkeys
     case tool(ToolID)
+    case processControl
     case settings
 }
 
@@ -76,10 +77,10 @@ struct NavigationHistory: Equatable, Sendable {
 
 /// An item of the Go menu.
 enum GoCommand: Hashable, Sendable {
-    case home, hotkeys, tool(ToolID), settings, back, forward
+    case home, hotkeys, tool(ToolID), processControl, settings, back, forward
 
     /// Every item, in menu order: the sidebar's, then Back and Forward.
-    static let menu: [GoCommand] = [.home, .hotkeys] + ToolID.allCases.map(GoCommand.tool) + [.settings, .back, .forward]
+    static let menu: [GoCommand] = [.home, .hotkeys] + ToolID.allCases.map(GoCommand.tool) + [.processControl, .settings, .back, .forward]
 
     /// The page this command opens; `nil` for Back and Forward.
     var route: Route? {
@@ -87,6 +88,7 @@ enum GoCommand: Hashable, Sendable {
         case .home: .home
         case .hotkeys: .hotkeys
         case .tool(let tool): .tool(tool)
+        case .processControl: .processControl
         case .settings: .settings
         case .back, .forward: nil
         }
@@ -97,6 +99,7 @@ enum GoCommand: Hashable, Sendable {
         case .home: "Home"
         case .hotkeys: "Hotkeys"
         case .tool(let tool): tool.title
+        case .processControl: "Process Control"
         case .settings: "Settings"
         case .back: "Back"
         case .forward: "Forward"
@@ -108,7 +111,7 @@ enum GoCommand: Hashable, Sendable {
     /// Forward keep their usual ⌘, ⌘[ and ⌘].
     var shortcutHoldsControl: Bool {
         switch self {
-        case .home, .hotkeys, .tool: true
+        case .home, .hotkeys, .tool, .processControl: true
         case .settings, .back, .forward: false
         }
     }
@@ -125,6 +128,7 @@ enum GoCommand: Hashable, Sendable {
         case .home: "0"
         case .hotkeys: "h"
         case .tool(let tool): Character(String(tool.number))
+        case .processControl: "7"
         case .settings: ","
         case .back: "["
         case .forward: "]"

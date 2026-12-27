@@ -3,7 +3,7 @@ import Observation
 import STPlatform
 
 /// Owns the Key Rebinder's state: Karabiner's status and file, the profile and scope being edited, Minecraft's
-/// keybinds, the checker's findings and the key tester. Every write goes through `KarabinerConfigStore`'s
+/// keybinds, the checker, key tester and draft editor. Karabiner edits go through `KarabinerConfigStore`'s
 /// write-safety steps (spec 5.5.3).
 @MainActor
 @Observable
@@ -75,7 +75,9 @@ public final class KeyRebinderController {
     /// page (`releaseLoadedFile()`); the page draws from `derived` in the meantime, as it does with the tree.
     public var hasLoadedConfig: Bool { config != nil || configIsLetGo }
     /// The parsed file was let go when the page closed, and `derived` still describes it.
-    @ObservationIgnored private var configIsLetGo = false
+    private var configIsLetGo = false
+    /// Only the latest refresh can finish selecting the profile for the layer editor.
+    private var refreshID: UUID?
     /// Counts the times the file was let go, so a read that finishes after one doesn't bring the tree back.
     @ObservationIgnored private var releaseCount = 0
 
@@ -115,7 +117,7 @@ public final class KeyRebinderController {
     @ObservationIgnored private var watcher: DirectoryWatcher?
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
     /// The read of Karabiner-Elements' profiles under way, which other reads join (`refreshProfiles()`).
-    @ObservationIgnored var profileRead: Task<Void, Never>?
+    var profileRead: Task<Void, Never>?
     /// The last profile hotkey's switch, which the next one waits for, so presses switch in turn (`switchProfile(for:)`).
     @ObservationIgnored var profileSwitch: Task<HotkeyProfileSwitch, Never>?
     /// Goes up as each switch of profile starts and again as it ends, so a read of the profiles that overlapped one
@@ -235,14 +237,29 @@ public final class KeyRebinderController {
 
     /// Re-checks Karabiner, reloads the file, profiles, devices and Minecraft's keybinds.
     public func refresh() async {
-        requirement = await KarabinerStatus(probes: probes).evaluate()
-        karabinerVersion = requirement == .ready ? try? await cli.version() : nil
+        let id = UUID()
+        refreshID = id
+        defer { if refreshID == id { refreshID = nil } }
+        let status = await KarabinerStatus(probes: probes).evaluate()
+        let version = status == .ready ? try? await cli.version() : nil
+        guard refreshID == id else { return }
+        requirement = status
+        karabinerVersion = version
         configIsSymbolicLink = configFileIsSymbolicLink
         await reloadConfig()
+        guard refreshID == id else { return }
         if requirement == .ready {
-            if let names = try? await cli.listProfileNames() { profileNames = names }
-            if let current = try? await cli.currentProfileName(), profileNames.contains(current) { currentProfile = current }
-            devices = (try? await cli.listConnectedDevices()) ?? []
+            let switches = profileSwitches
+            let names = try? await cli.listProfileNames()
+            let current = try? await cli.currentProfileName()
+            guard refreshID == id else { return }
+            if switches == profileSwitches {
+                if let names { profileNames = names }
+                if let current, profileNames.contains(current) { currentProfile = current }
+            }
+            let connected = (try? await cli.listConnectedDevices()) ?? []
+            guard refreshID == id else { return }
+            devices = connected
         } else {
             devices = []
         }
@@ -278,6 +295,7 @@ public final class KeyRebinderController {
     /// it does on every visit. Nothing is let go while an edit waits for confirmation: its preview and the file are
     /// what the page is showing.
     public func releaseLoadedFile() {
+        refreshID = nil
         releaseCount += 1
         guard pendingEdit == nil, config != nil else { return }
         config = nil
@@ -623,6 +641,7 @@ public final class KeyRebinderController {
     /// key on the diagram. `isBusy` is true while a text field or sheet has the keyboard, and a key the host takes
     /// (`hostTakesKey`) counts as one too. Returns true when the press was used, so the window doesn't also beep at it.
     func handle(_ press: KeyPress, commandHeld: Bool, isBusy: Bool) -> Bool {
+        guard layerEditor == nil else { return false }
         let isBusy = isBusy || hostTakesKey?(press.event) == true
         let isKey = if case .key = press.event { true } else { false }
         if isTesting {
@@ -644,6 +663,31 @@ public final class KeyRebinderController {
         guard let key = layout.keys.first(where: { KeyTable.shared.canonical($0.event) == physical }) else { return false }
         selectedKey = key.event
         return true
+    }
+
+    // MARK: Layer keybinds
+
+    private(set) var layerEditor: LayerKeybindEditor?
+
+    var canOpenLayerEditor: Bool {
+        guard layerEditor == nil, pendingEdit == nil, !isBusy, !isTesting, !isCapturingOutput, layout != nil,
+              refreshID == nil, profileRead == nil, !configIsLetGo else { return false }
+        guard let config, let currentProfile else { return true } // Drafts also work without Karabiner.
+        return ConfigAccess.profile(in: config.root, named: currentProfile) != nil
+    }
+
+    func openLayerEditor() {
+        guard canOpenLayerEditor, let layout else { return }
+        // A profile-only read can change the name without rebuilding the keyboard’s cached bindings.
+        let profile = config == nil ? nil : currentProfile
+        let baseline = config.flatMap { file in
+            profile.map { EffectiveMapping.bindings(in: file.root, profile: $0, scope: settings.scope) }
+        }
+        layerEditor = LayerKeybindEditor(keyboard: layout, store: services.settings, profile: profile, baseline: baseline ?? [:])
+    }
+
+    func closeLayerEditor() {
+        layerEditor = nil
     }
 
     // MARK: Layout, scope and reset

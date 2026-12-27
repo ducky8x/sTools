@@ -87,6 +87,42 @@ struct HotkeyMigrationTests {
         #expect(HotkeySettings.version == 3)
     }
 
+    @Test func oldAndMalformedOverridesInheritWithoutDroppingOrReorderingBindings() throws {
+        let plain = entry(backdropID, keyCode: 23, ["toggle.windowBackdrop", "startTimer"])
+        let scoped = entry(crosshairID, keyCode: 18, ["toggle.crosshair"])
+        for malformed in [#""someFutureScope""#, "3", "true", #"{"scope":"everywhere"}"#, "null"] {
+            let broken = String(scoped.dropLast()) + #", "scopeOverride":\#(malformed)}"#
+            let folder = try Folder(file(version: 3, [plain, broken], extra: #", "scope":"everywhere""#))
+            let settings = folder.load()
+            #expect(settings.scope == .everywhere)
+            #expect(settings.bindings.map(\.id.uuidString) == [backdropID, crosshairID])
+            #expect(settings.bindings.map(\.actions) == [[.toggle(.windowBackdrop), .startTimer], [.toggle(.crosshair)]])
+            #expect(settings.bindings.allSatisfy { $0.scopeOverride == nil })
+        }
+    }
+
+    @Test func scopeOverridesSurviveExportAndImportWithoutChangingVersionThree() async throws {
+        let folder = try Folder(file(version: 3, []))
+        let target = try Folder(file(version: 3, []))
+        let archive = folder.url.appending(path: "hotkeys.stools-settings")
+        let hotkeys = [HotkeyBinding(combo: HotkeyCombo(keyCode: 107, modifiers: []),
+                                     actions: [.toggle(.windowBackdrop), .startTimer], scopeOverride: .minecraftOnly),
+                       HotkeyBinding(combo: HotkeyCombo(keyCode: 105, modifiers: []), actions: [.profile(.next)], scopeOverride: .everywhere),
+                       HotkeyBinding(combo: HotkeyCombo(keyCode: 113, modifiers: []), actions: [.toggle(.crosshair)])]
+        let original = HotkeySettings(isEnabled: true, bindings: hotkeys, scope: .sToolsAndMinecraft)
+        let source = SettingsStore(directory: folder.url)
+        source.save(original)
+        let summary = try await SettingsBackup(directory: folder.url, store: source).export(to: archive)
+        #expect(summary.documentNames.contains("hotkeys"))
+        let report = try await SettingsBackup(directory: target.url).importSettings(from: archive, knownVersions: ["hotkeys": 3])
+        #expect(report.documents.first { $0.name == "hotkeys" }?.outcome == .applied)
+        #expect(SettingsStore(directory: target.url).load(HotkeySettings.self) == original)
+        let stored = try target.stored()
+        let bindings = try #require(stored.value["bindings"] as? [[String: Any]])
+        #expect(stored.version == 3)
+        #expect(bindings.map { $0["scopeOverride"] as? String } == ["minecraftOnly", "everywhere", nil])
+    }
+
     // MARK: ducky's list stays exactly as it is
 
     /// ducky's list loads unchanged, keys, actions, ids and order, and the Key set chooser shows ⌘1–⌘5, because the key

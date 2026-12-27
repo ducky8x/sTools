@@ -70,7 +70,7 @@ struct GoCommandTests {
     @Test func menuListsHomeHotkeysToolsSettingsThenBackAndForward() {
         #expect(GoCommand.menu == [
             .home, .hotkeys, .tool(.crosshair), .tool(.timerOverlay), .tool(.nbbOverlay), .tool(.screenRecording),
-            .tool(.windowBackdrop), .tool(.keyRebinder), .settings, .back, .forward,
+            .tool(.windowBackdrop), .tool(.keyRebinder), .processControl, .settings, .back, .forward,
         ])
     }
 
@@ -105,7 +105,7 @@ struct GoCommandTests {
     /// Hotkeys fire with sTools in front, so the pages hold ⌃⌘: ⌘1–⌘5 belong to the key set.
     @Test func thePagesHoldControlAndCommand() {
         #expect(GoCommand.menu.map(\.shortcutDisplay)
-            == ["⌃⌘0", "⌃⌘H", "⌃⌘1", "⌃⌘2", "⌃⌘3", "⌃⌘4", "⌃⌘5", "⌃⌘6", "⌘,", "⌘[", "⌘]"])
+            == ["⌃⌘0", "⌃⌘H", "⌃⌘1", "⌃⌘2", "⌃⌘3", "⌃⌘4", "⌃⌘5", "⌃⌘6", "⌃⌘7", "⌘,", "⌘[", "⌘]"])
     }
 
     /// The Hotkeys page holds ⌃⌘ like the other pages, on H for Hotkeys: no digit, so no key set's, and no shortcut of
@@ -119,7 +119,7 @@ struct GoCommandTests {
 
     /// No Go menu shortcut is a key any key set gives, so a press always reaches the one it means.
     @Test func noShortcutClashesWithAKeySet() {
-        let keyCodes: [Character: UInt16] = ["0": 29, "h": 4, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22,
+        let keyCodes: [Character: UInt16] = ["0": 29, "h": 4, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26,
                                              ",": 43, "[": 33, "]": 30]
         let keySetCombos = Set(HotkeyKeySet.allCases.flatMap(\.combos))
         for command in GoCommand.menu {

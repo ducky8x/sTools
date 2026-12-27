@@ -331,6 +331,23 @@ struct ReducedMotionComponentTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func switchingToReducedMotionSettlesAnInFlightSwitch(system: Bool) {
+        let box = MotionBox()
+        let theme = STTheme()
+        let size = CGSize(width: 60, height: 34)
+        let control = STSwitch(isOn: Binding(get: { box.isOn }, set: { box.isOn = $0 }), label: "Crosshair")
+        let hosted = component(control, theme: theme, size: size)
+        let off = hosted.capture()
+        box.isOn = true
+        let on = component(STSwitch(isOn: .constant(true), label: "Crosshair"), theme: reduced, size: size).capture()
+        #expect(!sameImage(hosted.capture(), on))
+        if system { theme.systemReduceMotion = true } else { theme.motionMode = .reduced }
+        #expect(sameImage(hosted.capture(), on))
+        box.isOn = false
+        #expect(sameImage(hosted.capture(), off))
+    }
+
     @Test func theSealIsSimplyThere() {
         check(size: CGSize(width: 40, height: 40), change: { $0.isOn = true }) { box in
             STSeal(isStamped: box.isOn)

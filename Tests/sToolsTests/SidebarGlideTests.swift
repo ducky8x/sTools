@@ -145,10 +145,10 @@ struct SidebarGlideTests {
         let rig = Rig()
         rig.player.glide(from: .home, to: .settings)
         #expect(rig.sound.glides == [.glideLong])
-        #expect(rig.clock.waiting.count == ToolID.allCases.count + 1)
+        #expect(rig.clock.waiting.count == ToolID.allCases.count + 2)
         rig.clock.advance(by: 1)
-        #expect(rig.sound.detentTimes.count == ToolID.allCases.count + 1)
-        #expect(rig.taps.count == ToolID.allCases.count + 1)
+        #expect(rig.sound.detentTimes.count == ToolID.allCases.count + 2)
+        #expect(rig.taps.count == ToolID.allCases.count + 2)
         #expect(rig.sound.detentTimes == rig.sound.detentTimes.sorted())
         #expect(rig.player.pendingCount == 0, "nothing is held once the glide is over")
     }
@@ -188,7 +188,7 @@ struct SidebarGlideTests {
         rig.player.glide(from: .home, to: .settings)
         rig.clock.advance(by: 0.08)
         let firedBefore = rig.sound.detentTimes.count
-        #expect(firedBefore > 0 && firedBefore < ToolID.allCases.count + 1)
+        #expect(firedBefore > 0 && firedBefore < ToolID.allCases.count + 2)
         let oldTimers = rig.clock.waiting
 
         rig.player.glide(from: .settings, to: .tool(.nbbOverlay))
@@ -274,7 +274,7 @@ struct SidebarGlideNavigationTests {
         harness.model.navigate(to: .settings)
         clock.advance(by: 1)
         #expect(sound.glides == [.glideLong])
-        #expect(sound.detentTimes.count == ToolID.allCases.count + 1, "Hotkeys and every tool")
+        #expect(sound.detentTimes.count == ToolID.allCases.count + 2, "Hotkeys and every tool")
         #expect(!sound.sounds.contains(.page))
     }
 

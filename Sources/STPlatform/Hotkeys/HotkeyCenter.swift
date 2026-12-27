@@ -41,11 +41,9 @@ public enum HotkeyPause: Hashable, Sendable {
 
 /// The state of one binding.
 public enum HotkeyStatus: Equatable, Sendable {
-    /// Accepted by macOS, and live wherever hotkeys work (Where hotkeys work), sTools included. While a hotkey pauses
-    /// (sTools is recording a key or someone is typing in it) or another app is in front that it doesn't work in, it
-    /// isn't registered, but the status stays, so neither ever changes it.
+    /// Accepted by macOS. The status stays while the hotkey pauses or the app in front is outside its scope.
     case registered
-    /// Fine, but the master switch is off so nothing is registered.
+    /// The master switch is off, or the combination has not yet been tried in an app where it works.
     case inactive
     case conflict(HotkeyConflict)
 }
@@ -57,16 +55,14 @@ public enum HotkeyStatus: Equatable, Sendable {
 /// one to claim a combination keeps it and later duplicates are flagged `.alreadyUsedByYou` (and registered
 /// automatically if the first one goes away). A flagged binding stays in the list so the user can fix it.
 ///
-/// Where hotkeys work (`scope`): by default only while sTools or a Minecraft instance is the app in front, as the
-/// app's `HotkeyFrontAppWatcher` reports it (`setFrontApp(_:)`); in every other app nothing is registered, so its
-/// keys reach that app untouched. With Everywhere they work whichever app is in front.
+/// Each hotkey inherits the app's scope unless it has an override. The `HotkeyFrontAppWatcher` reports the app
+/// in front (`setFrontApp(_:)`); only hotkeys that work there are registered, so other keys reach it untouched.
 ///
 /// Where they work, they pause only while sTools itself listens for raw keys (`setPaused(_:for:)`): a field
 /// recording a key, a text field being edited, the Key Rebinder's Test keys or output capture; typing pauses only
 /// the hotkeys that would take a typed key, and their variants with them. A paused hotkey, like one in an app it
-/// doesn't work in, isn't registered and its presses are ignored; a combination macOS hasn't accepted yet this run is
-/// still tried once (registered and released at once), so a refusal shows the moment a hotkey is added. When the pause
-/// ends, or an app it works in comes to the front, it registers for real.
+/// doesn't work in, isn't registered and its presses are ignored. While in scope, a combination not yet accepted
+/// can be tried once during a pause to show a refusal. Out of scope, even that check waits for an eligible app.
 ///
 /// A registered hotkey's key that reaches sTools' own window as an ordinary key press (`handleKeyDown`) fires it
 /// too, through the same press rules, so a hotkey works in sTools even when macOS hands the key to the window.
@@ -107,7 +103,7 @@ public final class HotkeyCenter {
 
     /// The app in front, for Where hotkeys work. Only the app's `HotkeyFrontAppWatcher` sets it, so a center nobody
     /// tells (tests, previews) acts as if sTools were in front. Not observed: app switches never re-render a page.
-    @ObservationIgnored public private(set) var frontApp: HotkeyFrontApp = .sTools
+    @ObservationIgnored public private(set) var frontApp: HotkeyFrontApp
 
     /// Advice from the Key Rebinder: Minecraft cautions, where a hotkey's key is, selecting it. Held weakly; nil
     /// when there is no Key Rebinder.
@@ -127,8 +123,8 @@ public final class HotkeyCenter {
     @ObservationIgnored private var variants: [UUID: Variant] = [:]
     /// Variants macOS refused this run, so each is logged once however often registrations are brought in step.
     @ObservationIgnored private var refusedVariants: Set<HotkeyCombo> = []
-    /// Combinations macOS accepted this run, so a pause tries each one only once. A refusal forgets it again.
-    @ObservationIgnored private var accepted: Set<HotkeyCombo> = []
+    /// The latest result of trying each combination this run, kept while out of scope without re-registering.
+    @ObservationIgnored private var registrationResults: [HotkeyCombo: HotkeyStatus] = [:]
     /// The registered bindings whose key is down: pressed, and not released or unregistered since. A press for one
     /// of them is a repeat, unless the key was last reported over `staleKeyInterval` earlier. Always empty with a
     /// registrar that doesn't report releases, except for presses from sTools' own window.
@@ -158,23 +154,40 @@ public final class HotkeyCenter {
                 registrar: any HotkeyRegistering,
                 toolStates: @escaping @MainActor () -> [HotkeyTool: Bool],
                 menuShortcuts: Set<HotkeyCombo> = [],
+                initialFrontApp: HotkeyFrontApp = .sTools,
                 handler: @escaping @MainActor ([HotkeyEvent]) -> Void) {
         self.store = store
         self.registrar = registrar
         self.toolStates = toolStates
         self.menuShortcuts = menuShortcuts
+        self.frontApp = initialFrontApp
         self.handler = handler
-        self.settings = store.load(HotkeySettings.self)
+        self.settings = Self.loadSettings(from: store)
         // Its own file, which nothing writes until the option is changed.
         self.heldModifiers = store.load(HotkeyHeldModifierSettings.self)
+        registrar.onPress = { [weak self] id in self?.handlePress(id) }
+        registrar.onRelease = { [weak self] id in self?.handleRelease(id) }
+        synchronize()
+    }
+
+    private static func loadSettings(from store: SettingsStore) -> HotkeySettings {
+        let settings = store.load(HotkeySettings.self)
         // A file from an earlier version was upgraded as it loaded (an empty version 1 list becomes ⌘1–⌘5 in sidebar
         // order, and build 449's version 2 list goes back to ducky's keys; any other list is kept as it is): writing it
         // back makes that happen once.
         if let stored = store.storedVersion(HotkeySettings.self), stored < HotkeySettings.version {
             store.save(settings)
         }
-        registrar.onPress = { [weak self] id in self?.handlePress(id) }
-        registrar.onRelease = { [weak self] id in self?.handleRelease(id) }
+        return settings
+    }
+
+    /// Reconcile once with both imported documents in place. A skipped or absent document stays as it was.
+    public func reloadAfterImport(_ report: SettingsBackup.ImportReport) {
+        let hasSettings = report.documents.contains(.init(name: HotkeySettings.name, outcome: .applied))
+        let hasModifiers = report.documents.contains(.init(name: HotkeyHeldModifierSettings.name, outcome: .applied))
+        guard hasSettings || hasModifiers else { return }
+        if hasSettings { settings = Self.loadSettings(from: store) }
+        if hasModifiers { heldModifiers = store.load(HotkeyHeldModifierSettings.self) }
         synchronize()
     }
 
@@ -199,11 +212,11 @@ public final class HotkeyCenter {
         }
     }
 
-    /// Where hotkeys work. Changing it registers or unregisters at once for the app in front.
+    /// The scope inherited by bindings without an override.
     public var scope: HotkeyScope {
         get { settings.scope }
         set {
-            guard newValue != settings.scope else { return }
+            guard newValue != settings.scope, HotkeyScope.appDefaults.contains(newValue) else { return }
             settings.scope = newValue
             commit()
         }
@@ -225,21 +238,27 @@ public final class HotkeyCenter {
         }
     }
 
-    /// Whether hotkeys work in the app in front: always with Everywhere; with In sTools and Minecraft, while sTools
-    /// or a Minecraft instance is in front.
-    public var worksInFrontApp: Bool { settings.scope == .everywhere || frontApp != .other }
+    /// Whether any configured binding's scope includes the app in front, regardless of pauses and conflicts.
+    public var worksInFrontApp: Bool { bindings.contains { effectiveScope(for: $0).includes(frontApp) } }
 
-    /// Another app came to the front. Registers or unregisters everything only when that changes whether hotkeys
-    /// work there, so most app switches cost a comparison.
+    public func effectiveScope(for binding: HotkeyBinding) -> HotkeyScope {
+        binding.effectiveScope(default: settings.scope)
+    }
+
+    /// Another app came to the front. Reconciles only if a binding or menu shortcut changes eligibility.
     public func setFrontApp(_ app: HotkeyFrontApp) {
         guard app != frontApp else { return }
-        let worked = worksInFrontApp
-        let menusWereInFront = frontApp == .sTools
+        let previous = frontApp
         frontApp = app
+        guard settings.isEnabled else { return }
         // sTools' menu shortcuts count against a hotkey's variants only while sTools is in front, so coming or going
         // changes which variants are registered.
-        let menusChanged = (app == .sTools) != menusWereInFront && !menuShortcuts.isEmpty && heldModifiers.alsoFiresWithShiftOrControl
-        if worksInFrontApp != worked || menusChanged { synchronize() }
+        let menusChanged = (app == .sTools) != (previous == .sTools) && !menuShortcuts.isEmpty && heldModifiers.alsoFiresWithShiftOrControl
+        let scopeChanged = bindings.contains { binding in
+            let scope = effectiveScope(for: binding)
+            return scope.includes(app) != scope.includes(previous)
+        }
+        if menusChanged || scopeChanged { synchronize() }
     }
 
     /// Hotkeys are on but paused, because something in sTools is listening for raw keys. While only typing pauses
@@ -253,13 +272,9 @@ public final class HotkeyCenter {
         if pauses != before { synchronize() }
     }
 
-    /// Whether `combo` steps aside right now: every hotkey while the app in front is one hotkeys don't work in, while
-    /// a key is recorded or while the Key Rebinder listens; while someone only types, just the ones that would take a
-    /// typed character or editing key (`interferesWithTyping`), so F-keys and ⌘ or ⌃ combinations keep working next
-    /// to a focused text field.
+    /// Whether an in-scope `combo` steps aside while a key is recorded or the Key Rebinder listens. While someone
+    /// only types, just combinations that take a typed character or editing key (`interferesWithTyping`) step aside.
     private func stepsAside(_ combo: HotkeyCombo) -> Bool {
-        guard settings.isEnabled else { return false }
-        guard worksInFrontApp else { return true }
         guard !pauses.isEmpty else { return false }
         return pauses == [.typing] ? combo.interferesWithTyping : true
     }
@@ -286,11 +301,12 @@ public final class HotkeyCenter {
     public func status(of id: UUID) -> HotkeyStatus? { statuses[id] }
 
     /// Everything the editors say about `combo`, in order: the advisor's cautions, the typing note, the
-    /// advisor's other notes, then the fn note. None of them blocks saving.
-    public func notes(for combo: HotkeyCombo) -> [HotkeyNote] {
+    /// advisor's other notes, then the fn note. Pass the draft's effective scope when it differs from the saved key's.
+    public func notes(for combo: HotkeyCombo, scope: HotkeyScope? = nil) -> [HotkeyNote] {
         let advice = advisor?.notes(for: combo) ?? []
         var notes = advice.filter { $0.tone == .caution }
-        if let typing = HotkeyWording.typingNote(for: combo, scope: settings.scope) {
+        let effectiveScope = scope ?? bindings.first { $0.combo == combo }?.scopeOverride ?? settings.scope
+        if let typing = HotkeyWording.typingNote(for: combo, scope: effectiveScope) {
             notes.append(HotkeyNote(tone: .note, text: typing))
         }
         notes += advice.filter { $0.tone == .note }
@@ -303,22 +319,29 @@ public final class HotkeyCenter {
     /// the end (`HotkeyKeySet.ordered`). A problem shows up in `statuses`. Editors ask before adding a second key for a
     /// tool's action alone (`ownHotkeyReplaced(bySaving:editing:)`).
     @discardableResult
-    public func add(combo: HotkeyCombo, actions: [HotkeyAction]) -> UUID {
-        let binding = HotkeyBinding(combo: combo, actions: actions)
+    public func add(combo: HotkeyCombo, actions: [HotkeyAction], scopeOverride: HotkeyScope? = nil) -> UUID {
+        let binding = HotkeyBinding(combo: combo, actions: actions, scopeOverride: scopeOverride)
         settings.bindings = HotkeyKeySet.ordered(settings.bindings + [binding])
         commit()
         return binding.id
     }
 
-    /// Changes a binding's combination and/or actions. Unknown ids are ignored. The list stays `HotkeyKeySet.ordered`:
+    /// Changes a binding's combination, actions or scope. Unknown ids are ignored. A scope-only edit keeps the list
+    /// exactly as it was. Key and action changes follow `HotkeyKeySet.ordered`:
     /// a binding that becomes a tool's own hotkey moves to the tool's sidebar place, and one that stops being one
     /// follows the own hotkeys, ahead of the bindings that were after it.
-    public func update(_ id: UUID, combo: HotkeyCombo? = nil, actions: [HotkeyAction]? = nil) {
+    public func update(_ id: UUID, combo: HotkeyCombo? = nil, actions: [HotkeyAction]? = nil, scope: HotkeyScopeEdit = .keep) {
         guard let index = settings.bindings.firstIndex(where: { $0.id == id }) else { return }
         var bindings = settings.bindings
+        let previous = bindings[index]
         if let combo { bindings[index].combo = combo }
-        if let actions { bindings[index].actions = actions.uniquedWithOneProfile }
-        settings.bindings = HotkeyKeySet.ordered(bindings)
+        if let actions = actions?.uniquedWithOneProfile, Set(actions) != Set(previous.actions) {
+            bindings[index].actions = actions
+        }
+        bindings[index].scopeOverride = scope.applied(to: previous.scopeOverride)
+        guard bindings[index] != previous else { return }
+        let keyOrActionsChanged = bindings[index].combo != previous.combo || bindings[index].actions != previous.actions
+        settings.bindings = keyOrActionsChanged ? HotkeyKeySet.ordered(bindings) : bindings
         commit()
     }
 
@@ -379,17 +402,21 @@ public final class HotkeyCenter {
     /// Replace, after `ownHotkeyReplaced(bySaving:editing:)`: the tool's own hotkey for `action` gets `combo` and keeps
     /// its id and sidebar place, and the hotkey `id` that was being saved as a second key (nil for a new one) is
     /// removed, in one change. Without another hotkey for `action` alone, `combo` becomes the tool's own: on the hotkey
-    /// `id`, or a new one.
-    public func replaceOwnHotkey(for action: HotkeyAction, with combo: HotkeyCombo, removing id: UUID?) {
+    /// `id`, or a new one. The surviving binding keeps its override, or takes the removed binding's override if it
+    /// used the default. An explicit scope edit takes precedence over both.
+    public func replaceOwnHotkey(for action: HotkeyAction, with combo: HotkeyCombo, removing id: UUID?, scope: HotkeyScopeEdit = .keep) {
         var bindings = settings.bindings
         if let index = bindings.firstIndex(where: { $0.actions == [action] && $0.id != id }) {
+            let editedOverride = bindings.first { $0.id == id }?.scopeOverride
             bindings[index].combo = combo
+            bindings[index].scopeOverride = scope.applied(to: bindings[index].scopeOverride ?? editedOverride)
             bindings.removeAll { $0.id == id }
         } else if let id, let index = bindings.firstIndex(where: { $0.id == id }) {
             bindings[index].combo = combo
             bindings[index].actions = [action]
+            bindings[index].scopeOverride = scope.applied(to: bindings[index].scopeOverride)
         } else {
-            bindings.append(HotkeyBinding(combo: combo, actions: [action]))
+            bindings.append(HotkeyBinding(combo: combo, actions: [action], scopeOverride: scope.applied(to: nil)))
         }
         settings.bindings = HotkeyKeySet.ordered(bindings)
         commit()
@@ -679,20 +706,19 @@ public final class HotkeyCenter {
         let why = if !settings.isEnabled {
             "hotkeys are off"
         } else if !worksInFrontApp {
-            "another app is in front"
+            "no hotkeys work in the app in front"
         } else if !pauses.isEmpty {
             "paused while sTools listens for keys: \(pauses.map { "\($0)" }.sorted().joined(separator: ", "))"
         } else {
             "\(frontApp) is in front"
         }
-        let line = "\(live.isEmpty ? "none" : live.joined(separator: " "))\(more) (\(why); Where hotkeys work: \(settings.scope.title))"
+        let line = "\(live.isEmpty ? "none" : live.joined(separator: " "))\(more) (\(why); Default scope: \(settings.scope.title))"
         log.notice("Hotkeys live: \(line, privacy: .public)")
     }
 
     /// Brings registrations and statuses in line with the settings: unregisters what is no longer wanted,
-    /// registers what is new or changed, leaves unchanged registrations alone. While paused, or while an app hotkeys
-    /// don't work in is in front, it unregisters what steps aside and only tries combinations macOS hasn't accepted
-    /// yet. An unregistered key that was down gets its release from here, once everything else is up to date.
+    /// registers what is new or changed, and leaves unchanged registrations alone. Out-of-scope bindings never
+    /// register, even for a conflict check. An unregistered key that was down gets its release from here.
     private func synchronize() {
         var wanted: [UUID: HotkeyCombo] = [:]
         var newStatuses: [UUID: HotkeyStatus] = [:]
@@ -707,10 +733,12 @@ public final class HotkeyCenter {
                 newStatuses[binding.id] = .conflict(.alreadyUsedByYou(owner))
             } else {
                 owners[binding.combo] = binding.id
-                if settings.isEnabled {
+                if !settings.isEnabled {
+                    newStatuses[binding.id] = .inactive
+                } else if effectiveScope(for: binding).includes(frontApp) {
                     wanted[binding.id] = binding.combo
                 } else {
-                    newStatuses[binding.id] = .inactive
+                    newStatuses[binding.id] = registrationResults[binding.combo] ?? .inactive
                 }
             }
         }
@@ -812,7 +840,7 @@ public final class HotkeyCenter {
     /// While stepping aside: a combination macOS accepted before is fine; anything else is registered and released
     /// in the same turn, so a refusal still shows at once.
     private func probe(_ combo: HotkeyCombo, id: UUID) -> HotkeyStatus {
-        if accepted.contains(combo) { return .registered }
+        if registrationResults[combo] == .registered { return .registered }
         guard register(combo, id: id) else { return .conflict(.systemRefused) }
         registrar.unregister(id: id)
         return .registered
@@ -823,11 +851,11 @@ public final class HotkeyCenter {
     private func register(_ combo: HotkeyCombo, id: UUID) -> Bool {
         do {
             try registrar.register(combo, id: id)
-            accepted.insert(combo)
+            registrationResults[combo] = .registered
             return true
         } catch {
             log.error("System refused \(combo.displayString, privacy: .public): \(String(describing: error), privacy: .public)")
-            accepted.remove(combo)
+            registrationResults[combo] = .conflict(.systemRefused)
             return false
         }
     }

@@ -26,6 +26,14 @@ final class AppModel {
     /// Where the next page shown should scroll to; the page clears it once it has.
     var pendingPageAnchor: PageAnchor?
     var appearance: AppearanceSettings
+    @ObservationIgnored var processWatcher: Task<Void, Never>?
+    @ObservationIgnored var monitorsProcessRules = false
+    let sessionApps = SessionApps()
+    let ninjabrainStartup = NinjabrainStartup()
+    @ObservationIgnored var sessionWorkspace: any SessionWorkspace = MacSessionWorkspace()
+    var processRules: ProcessControlRules
+    var lastProcessResult: String?
+    @ObservationIgnored var priorToolStates: [ToolID: Bool] = [:]
     var general: GeneralSettings
     var updates: UpdateSettings
     var toolIsOn: [ToolID: Bool] = [:]
@@ -81,10 +89,12 @@ final class AppModel {
     /// The hotkeys (spec 6.1). Built lazily so its `toolStates`/`handler` closures can capture
     /// `self` — they only run on an actual key press, well after `init` returns.
     @ObservationIgnored private let hotkeyRegistrar: any HotkeyRegistering
+    @ObservationIgnored private let initialHotkeyFrontApp: HotkeyFrontApp
     @ObservationIgnored lazy var hotkeys: HotkeyCenter = HotkeyCenter(
         store: services.settings, registrar: hotkeyRegistrar,
         toolStates: { [weak self] in self?.hotkeyToolStates() ?? [:] },
         menuShortcuts: GoCommand.menuShortcuts,
+        initialFrontApp: initialHotkeyFrontApp,
         handler: { [weak self] events in self?.handleHotkeyPress(events) })
     /// Tells Hotkeys which app is in front, for Where hotkeys work (spec 6.1). Only the real app has one; a center
     /// nobody tells acts as if sTools were in front.
@@ -98,7 +108,7 @@ final class AppModel {
     init(services: ToolServices, theme: STTheme, sound: STSoundPlayer, controllers: [ToolID: any ToolController],
          keyRebinder: KeyRebinderController? = nil, updater: (any AppUpdating)? = nil, dmgInstaller: DMGInstaller? = nil,
          hotkeyRegistrar: any HotkeyRegistering, hotkeyHUD: any HotkeyConfirmationPresenting,
-         loginItem: any LoginItemControlling) {
+         loginItem: any LoginItemControlling, initialHotkeyFrontApp: HotkeyFrontApp = .sTools) {
         self.services = services
         self.theme = theme
         self.sound = sound
@@ -107,11 +117,13 @@ final class AppModel {
         updateCenter = UpdateCenter(updater: updater, notices: AlertUpdateNoticePresenter(theme: theme))
         self.dmgInstaller = dmgInstaller ?? DMGInstaller()
         self.hotkeyRegistrar = hotkeyRegistrar
+        self.initialHotkeyFrontApp = initialHotkeyFrontApp
         self.hotkeyHUD = hotkeyHUD
         self.loginItem = loginItem
         let loaded = services.settings.load(AppearanceSettings.self)
         loaded.apply(to: theme)
         appearance = AppearanceSettings(theme: theme)
+        processRules = services.settings.load(ProcessControlRules.self)
         general = services.settings.load(GeneralSettings.self)
         updates = services.settings.load(UpdateSettings.self)
         wasAccessibilityGranted = services.permissions.status(.accessibility) == .granted
@@ -165,14 +177,16 @@ final class AppModel {
             .screenRecording: ScreenRecordingController(
                 services: services, decisionPresenter: RecordingDecisionPanel(theme: theme, sound: sound)),
         ], keyRebinder: KeyRebinderController(services: services), updater: AppUpdater(),
-        hotkeyRegistrar: CarbonHotkeyRegistrar(), hotkeyHUD: HotkeyHUD(theme: theme), loginItem: SystemLoginItem())
+        hotkeyRegistrar: CarbonHotkeyRegistrar(), hotkeyHUD: HotkeyHUD(theme: theme), loginItem: SystemLoginItem(),
+        initialHotkeyFrontApp: .other)
         minecraft.start()
-        _ = hotkeys // starts registering any saved hotkeys immediately, matching the other services.
         // From the first moment, hotkeys follow the app in front (Where hotkeys work), on each app switch.
         let frontApp = HotkeyFrontAppWatcher(center: hotkeys, frontmost: WorkspaceFrontmostApp(), minecraft: minecraft)
         frontApp.start()
         hotkeyFrontApp = frontApp
         restoreToolsIfNeeded()
+        monitorsProcessRules = true
+        updateProcessWatcher()
         systemMotion = SystemMotionWatcher(theme: theme)
     }
 
@@ -216,6 +230,9 @@ final class AppModel {
     /// Records which tools were on first, so `restoreToolsIfNeeded()` can bring them back next launch
     /// when Settings ▸ General ▸ Advanced "Restore tools that were on at quit" is on.
     func shutDown() async {
+        // Stop pending launches before finishing a recording yields the main actor.
+        monitorsProcessRules = false
+        stopProcessWatcher()
         let onAtQuit = ToolID.allCases.filter(isOn).map(\.rawValue)
         // A recording in progress is finished and kept under its date-and-time name; nobody is asked.
         await controller(for: .screenRecording, as: ScreenRecordingController.self)?.finishForQuit()

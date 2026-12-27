@@ -11,6 +11,7 @@ struct BoardGeometry: Equatable {
 
     /// Points per key unit.
     let unit: CGFloat
+    let includesMouse: Bool
     let mouseBesideKeyboard: Bool
     /// The mouse's top-left corner, in key units.
     let mouseOrigin: CGPoint
@@ -36,6 +37,7 @@ struct BoardGeometry: Equatable {
     init(layout: KeyboardLayout, unit: CGFloat, mouseBeside: Bool) {
         let mouse = Self.mouseSize
         self.unit = unit
+        includesMouse = true
         mouseBesideKeyboard = mouseBeside
         if mouseBeside {
             mouseOrigin = CGPoint(x: layout.size.width + Self.gap, y: max(0, (layout.size.height - mouse.height) / 2))
@@ -44,6 +46,14 @@ struct BoardGeometry: Equatable {
             mouseOrigin = CGPoint(x: layout.size.width - mouse.width, y: layout.size.height + Self.gap)
             size = CGSize(width: layout.size.width * unit, height: (layout.size.height + Self.gap + mouse.height) * unit)
         }
+    }
+
+    init(keyboardOnly layout: KeyboardLayout, width: CGFloat) {
+        unit = min(max(width / layout.size.width, Self.minimumUnit), Self.maximumUnit)
+        includesMouse = false
+        mouseBesideKeyboard = false
+        mouseOrigin = .zero
+        size = CGSize(width: layout.size.width * unit, height: layout.size.height * unit)
     }
 
     /// A picture-only board scaled to exactly `width`, however small (the layout chooser's preview).

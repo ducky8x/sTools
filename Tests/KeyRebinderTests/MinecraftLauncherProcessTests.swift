@@ -156,7 +156,7 @@ private func instance(pid: Int32, version: String, launched: TimeInterval) -> Mi
 }
 
 @MainActor
-private func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
+private func waitForLauncherUpdate(_ condition: @MainActor () -> Bool) async -> Bool {
     let clock = SuspendingClock()
     let deadline = clock.now + .seconds(10)
     while !condition() {
@@ -205,13 +205,13 @@ struct KeyRebinderLauncherTests {
             instance(pid: officialJava.processID, version: "1.16.1", launched: 100),
             instance(pid: prismJava.processID, version: "1.16.1", launched: 200),
         ]
-        #expect(await eventually { resolved(controller.optionsFile) == resolved(officialOptions) })
+        #expect(await waitForLauncherUpdate { resolved(controller.optionsFile) == resolved(officialOptions) })
         #expect(controller.minecraftKeybinds?.contains { $0.action == .hotbar(1) && $0.event == .key("f6") } == true)
         #expect(controller.optionsProblem == nil)
 
         // The official launcher's game closes: Prism's is the one left.
         source.instances = [instance(pid: prismJava.processID, version: "1.16.1", launched: 200)]
-        #expect(await eventually { resolved(controller.optionsFile) == resolved(prismOptions) })
+        #expect(await waitForLauncherUpdate { resolved(controller.optionsFile) == resolved(prismOptions) })
         #expect(controller.minecraftKeybinds?.contains { $0.action == .hotbar(1) && $0.event == .key("f7") } == true)
     }
 
@@ -230,7 +230,7 @@ struct KeyRebinderLauncherTests {
             instance(pid: newerJava.processID, version: "1.20.4", launched: 100),
             instance(pid: speedrunJava.processID, version: "1.16.1", launched: 200),
         ]
-        #expect(await eventually { resolved(controller.optionsFile) == resolved(speedrunOptions) })
+        #expect(await waitForLauncherUpdate { resolved(controller.optionsFile) == resolved(speedrunOptions) })
     }
 
     /// With no game running, the last folder found stays in use rather than the keybinds vanishing.
@@ -241,10 +241,10 @@ struct KeyRebinderLauncherTests {
         let java = try StandInJava(arguments: ["--gameDir", game.url.path], workingDirectory: settingsFolder.url)
         defer { java.stop() }
         source.instances = [instance(pid: java.processID, version: "1.16.1", launched: 100)]
-        #expect(await eventually { resolved(controller.optionsFile) == resolved(options) })
+        #expect(await waitForLauncherUpdate { resolved(controller.optionsFile) == resolved(options) })
 
         source.instances = []
-        #expect(await eventually { controller.services.minecraft.active == nil })
+        #expect(await waitForLauncherUpdate { controller.services.minecraft.active == nil })
         controller.loadMinecraftKeybinds()
         #expect(resolved(controller.optionsFile) == resolved(options))
         #expect(controller.minecraftKeybinds != nil && controller.optionsProblem == nil)
@@ -257,7 +257,7 @@ struct KeyRebinderLauncherTests {
         let java = try StandInJava(arguments: ["--gameDir", empty.url.path], workingDirectory: settingsFolder.url)
         defer { java.stop() }
         source.instances = [instance(pid: java.processID, version: "1.16.1", launched: 100)]
-        #expect(await eventually { controller.optionsProblem != nil })
+        #expect(await waitForLauncherUpdate { controller.optionsProblem != nil })
         #expect(controller.minecraftKeybinds == nil && controller.optionsFile == nil)
     }
 }

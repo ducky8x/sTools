@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Observation
 
 /// Which app is in front. The app's is `WorkspaceFrontmostApp`; tests use a fake they switch by hand.
@@ -43,7 +44,7 @@ public final class WorkspaceFrontmostApp: FrontmostAppObserving {
 ///
 /// Minecraft is recognized by its process, from the locator's instances, so recognizing it needs Accessibility, as
 /// every tool a hotkey switches does; without it, hotkeys work only in sTools under the default. A game's process,
-/// once listed, counts until it quits: the locator lists only the windows Accessibility can read right now, and a
+/// once listed, counts until it quits or Accessibility is revoked. The locator lists only readable windows, and a
 /// full-screen game on its own Space, or a game on another Space, drops out of that list while you're elsewhere, so
 /// switching back to it (⌘-Tab, a Spaces swipe) would otherwise find its hotkeys unregistered.
 @MainActor
@@ -53,20 +54,24 @@ public final class HotkeyFrontAppWatcher {
     private let minecraft: MinecraftLocator
     private let ownProcessID: Int32
     private let isRunning: @MainActor (Int32) -> Bool
+    private let hasAccessibility: @MainActor () -> Bool
+    private var needsFreshRead = false
     private var isFollowingMinecraft = false
-    /// Every Minecraft process the locator has listed whose process still runs (`isRunning`).
+    /// Running games the locator has listed during the current Accessibility grant.
     private var minecraftProcesses: Set<Int32> = []
 
     /// - Parameter isRunning: whether a process still runs, so a game that quit is forgotten (and a later process
     ///   with its number isn't taken for Minecraft). The app's asks `NSRunningApplication`; tests pass a fake.
     public init(center: HotkeyCenter, frontmost: any FrontmostAppObserving, minecraft: MinecraftLocator,
                 ownProcessID: Int32 = ProcessInfo.processInfo.processIdentifier,
-                isRunning: @escaping @MainActor (Int32) -> Bool = HotkeyFrontAppWatcher.processIsRunning) {
+                isRunning: @escaping @MainActor (Int32) -> Bool = HotkeyFrontAppWatcher.processIsRunning,
+                hasAccessibility: @escaping @MainActor () -> Bool = { AXIsProcessTrusted() }) {
         self.center = center
         self.frontmost = frontmost
         self.minecraft = minecraft
         self.ownProcessID = ownProcessID
         self.isRunning = isRunning
+        self.hasAccessibility = hasAccessibility
     }
 
     /// Tells the center about the app in front now, then after every switch. Calling it twice is harmless.
@@ -76,11 +81,22 @@ public final class HotkeyFrontAppWatcher {
         update()
     }
 
-    /// Sorts the app in front again and tells the center: remembers the games the locator lists now, forgets the ones
-    /// that quit.
+    /// A switch can precede the permission notification, or arrive when no page or tool is polling.
     public func update() {
-        minecraftProcesses.formUnion(minecraft.instances.map(\.window.processID))
-        minecraftProcesses = minecraftProcesses.filter(isRunning)
+        let granted = hasAccessibility()
+        if granted && needsFreshRead { minecraft.refresh() }
+        reconcileAccessibility(granted)
+    }
+
+    /// On a new grant, the caller refreshes the locator first, even if the windows haven't changed.
+    public func reconcileAccessibility(_ granted: Bool) {
+        needsFreshRead = !granted
+        if granted {
+            minecraftProcesses.formUnion(minecraft.instances.map(\.window.processID))
+            minecraftProcesses = minecraftProcesses.filter(isRunning)
+        } else {
+            minecraftProcesses.removeAll()
+        }
         center.setFrontApp(Self.sort(frontmost.frontmostProcessID, ownProcessID: ownProcessID,
                                      minecraftProcesses: minecraftProcesses))
     }

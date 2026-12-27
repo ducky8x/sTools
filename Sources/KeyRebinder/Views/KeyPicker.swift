@@ -3,7 +3,13 @@ import SwiftUI
 
 /// Everything Simple Modifications can send, grouped as Karabiner's own picker groups it (spec 5.5.3).
 struct KeyPicker: View {
-    let onPick: (KarabinerEvent) -> Void
+    private let includes: (KarabinerEvent) -> Bool
+    private let onPick: (KarabinerEvent) -> Void
+
+    init(includes: @escaping (KarabinerEvent) -> Bool = { _ in true }, onPick: @escaping (KarabinerEvent) -> Void) {
+        self.includes = includes
+        self.onPick = onPick
+    }
 
     @State private var query = ""
     @Environment(\.stTheme) private var theme
@@ -56,7 +62,7 @@ struct KeyPicker: View {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         return KeyTable.shared.categories.compactMap { category in
             let entries = KeyTable.shared.entries(forCategory: category.id).filter { entry in
-                entry.canBeTarget && (needle.isEmpty
+                entry.canBeTarget && includes(entry.event) && (needle.isEmpty
                     || KeyNames.name(for: entry.event).lowercased().contains(needle)
                     || entry.label.lowercased().contains(needle))
             }

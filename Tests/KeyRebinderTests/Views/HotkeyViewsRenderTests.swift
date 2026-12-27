@@ -50,7 +50,7 @@ final class HotkeyViewRig {
         let probes = KarabinerProbes(appBundleExists: { true }, cliVersion: { ready ? "16.3.0" : nil }, configReadable: { true })
         let settings = SettingsStore(directory: directory.appending(path: "settings", directoryHint: .isDirectory))
         let services = ToolServices(
-            settings: settings, displays: DisplayDirectory(),
+            settings: settings, displays: DisplayDirectory(screenProvider: { [] }),
             minecraft: MinecraftLocator(source: StaticMinecraftWindowSource()),
             permissions: PermissionCenter(prober: GrantsEverything(), openURL: { _ in }))
         controller = KeyRebinderController(
@@ -166,6 +166,22 @@ struct KeyCapHotkeyMarkTests {
         #expect(cap(state) != without)
     }
 
+    @Test func halfHeightArrowsShowDraftOutputs() {
+        let layout = KeyboardLayout(shape: .ansi, formFactor: .laptop)
+        let geometry = BoardGeometry(keyboardOnly: layout, width: 680)
+        #expect(!geometry.includesMouse)
+        #expect(geometry.size.width == 680)
+        func draw(_ output: String, inherited: Bool) -> Data {
+            let board = KeyboardBoard(layout: layout, geometry: geometry, state: { event in
+                event == .key("up_arrow") ? KeyCapState(output: output, isInherited: inherited) : KeyCapState()
+            }, arcTarget: { _ in nil }, describe: { _ in "" }, onSelect: nil)
+            return png(board, size: geometry.size)
+        }
+        let local = draw("A", inherited: false)
+        #expect(local != draw("B", inherited: false))
+        #expect(local != draw("A", inherited: true))
+    }
+
     @Test func aHalfHeightArrowCarriesTheRing() {
         var state = KeyCapState()
         let plain = cap(state, height: 0.5)
@@ -256,6 +272,74 @@ struct KeyboardPlateHotkeyTests {
 @MainActor
 @Suite("Key panel hotkeys", .serialized)
 struct KeyPanelHotkeyTests {
+    @Test func replacementWarningMatchesTheSavedScope() throws {
+        let rig = try HotkeyViewRig(config: nil)
+        defer { rig.remove() }
+        let center = rig.center
+        let combo = HotkeyFixtures.combo("a")
+        let own = center.add(combo: HotkeyFixtures.combo("f6"), actions: [.toggle(.crosshair)], scopeOverride: .everywhere)
+        var draft = HotkeyDraft()
+        draft.does = [.toggle(.crosshair)]
+        let preview = draft.preview(on: combo.keyCode, in: center)
+        let replacement = try #require(preview.replacement)
+        let warning = try #require(HotkeyWording.typingNote(for: combo, scope: .everywhere))
+        #expect(rig.controller.hotkeyWhereLine(for: preview.scope)?.contains("This hotkey works in every app") == true)
+        #expect(preview.notes.map(\.text).contains(warning))
+        #expect(replacement.message.contains("Scope after replacement: Everywhere."))
+        #expect(replacement.message.contains(warning))
+        #expect(!replacement.message.contains("Minecraft never gets"))
+        #expect(center.bindings.first?.combo == HotkeyFixtures.combo("f6"))
+        #expect(rig.controller.saveHotkey(on: .key("a"), editing: nil, modifiers: [], actions: draft.actions,
+                                          replacingOwnHotkey: true) == own)
+        let saved = try #require(center.bindings.first)
+        #expect(center.effectiveScope(for: saved) == replacement.scope)
+    }
+
+    @Test func replacementRejectsAStaleScopeConfirmation() throws {
+        let rig = try HotkeyViewRig(config: nil)
+        defer { rig.remove() }
+        let center = rig.center
+        center.scope = .minecraftOnly
+        let original = HotkeyFixtures.combo("f6")
+        let own = center.add(combo: original, actions: [.startTimer])
+        var draft = HotkeyDraft()
+        draft.does = [.startTimer]
+        let code = HotkeyFixtures.combo("a").keyCode
+        let old = try #require(draft.preview(on: code, in: center).replacement)
+        center.scope = .everywhere
+        #expect(draft.save(on: .key("a"), in: rig.controller, confirmed: old) == nil)
+        #expect(center.bindings.first?.combo == original)
+        let current = try #require(draft.preview(on: code, in: center).replacement)
+        #expect(current.scope == .everywhere)
+        #expect(draft.save(on: .key("a"), in: rig.controller, confirmed: current) == own)
+        #expect(center.bindings.first?.combo == current.combo)
+    }
+
+    @Test func replacementUsesTheEditedOverrideOnlyWhenTheSurvivorInherits() throws {
+        let rig = try HotkeyViewRig(config: nil)
+        defer { rig.remove() }
+        let center = rig.center
+        let own = center.add(combo: HotkeyFixtures.combo("f6"), actions: [.startTimer])
+        let combo = HotkeyFixtures.combo("a")
+        let edited = center.add(combo: combo, actions: [.toggle(.crosshair)], scopeOverride: .minecraftOnly)
+        var draft = HotkeyDraft(try #require(center.bindings.first { $0.id == edited }))
+        draft.does = [.startTimer]
+        center.scope = .everywhere
+        let limited = draft.preview(on: combo.keyCode, in: center)
+        #expect(limited.scope == .minecraftOnly)
+        #expect(limited.replacement?.message.contains("Minecraft never gets A") == true)
+        center.update(edited, scope: .set(nil))
+        #expect(draft.preview(on: combo.keyCode, in: center).scope == .everywhere)
+        center.update(edited, scope: .set(.minecraftOnly))
+        center.update(own, scope: .set(.sToolsAndMinecraft))
+        draft.hold = [.command]
+        let modified = draft.preview(on: combo.keyCode, in: center)
+        #expect(modified.scope == .sToolsAndMinecraft)
+        #expect(modified.replacement?.message.contains("Scope after replacement: In sTools and Minecraft.") == true)
+        #expect(modified.replacement?.message.contains("While hotkeys are on") == false)
+        #expect(!modified.notes.contains { $0.text.contains("While hotkeys are on") })
+    }
+
     @Test func theBlockSaysHotkeysAreOffUntilTheyAreTurnedOn() async throws {
         let rig = try HotkeyViewRig(config: HotkeyViewRig.profile([("caps_lock", "f13")]))
         defer { rig.remove() }
@@ -428,6 +512,22 @@ struct KeyPanelHotkeyTests {
 @MainActor
 @Suite("Key panel hotkeys rendering", .serialized)
 struct KeyPanelHotkeyRenderTests {
+    @Test func replacementEditorReflectsTheSurvivingScopeBeforeSave() async throws {
+        let rig = try HotkeyViewRig(config: HotkeyViewRig.profile())
+        defer { rig.remove() }
+        await rig.prepare()
+        let own = await rig.add("f6")
+        var draft = HotkeyDraft()
+        draft.does = [.toggle(.crosshair)]
+        func editor() -> Data {
+            png(KeyHotkeysBlock(controller: rig.controller, key: .key("a"), chosen: .constant(nil),
+                                openHotkeys: nil, draft: draft), size: CGSize(width: 600, height: 520))
+        }
+        let inherited = editor()
+        rig.center.update(own, scope: .set(.everywhere))
+        #expect(editor() != inherited, "A will work in every app, not just in sTools and Minecraft")
+    }
+
     @Test func theBlocksOffRowsWithEditorAndCantCarryStatesRenderDistinctly() async throws {
         let rig = try HotkeyViewRig(config: HotkeyViewRig.profile([("caps_lock", "f18")]))
         defer { rig.remove() }

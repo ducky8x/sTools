@@ -1,7 +1,7 @@
 import STDesign
 import SwiftUI
 
-/// A single-line sidebar destination: Home, Hotkeys or Settings.
+/// A single-line sidebar destination: Home, Hotkeys, Process Control or Settings.
 struct SidebarNavRow: View {
     let model: AppModel
     let title: String
@@ -18,6 +18,7 @@ struct SidebarNavRow: View {
         switch route {
         case .home: "house.fill"
         case .hotkeys: "command"
+        case .processControl: "gauge.with.dots.needle.50percent"
         default: "gearshape.fill"
         }
     }
