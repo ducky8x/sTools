@@ -15,6 +15,12 @@
 </p>
 
 <p align="center">
+  <a href="https://ducky8x.github.io/sTools/"><strong>Website</strong></a> ·
+  <a href="https://ducky8x.github.io/sTools/white-paper.html"><strong>White paper</strong></a> ·
+  <a href="https://ducky8x.github.io/sTools/white-paper.pdf">PDF</a>
+</p>
+
+<p align="center">
   <a href="#the-tools">Tools</a> ·
   <a href="#requirements">Requirements</a> ·
   <a href="#install">Install</a> ·
@@ -73,6 +79,10 @@ After that it opens normally.
 **Updates.** sTools checks for a new version once a day and shows what’s new when it finds one. Settings ▸ Updates can also download and install updates when you quit; that switch starts off. Every release is signed with the same certificate, so macOS keeps the permissions you’ve granted. If someone sends you a newer DMG, choose **Settings ▸ Updates ▸ Install from DMG…** (or **sTools ▸ Install from DMG…**, or drop the DMG on that row). sTools installs it only if it’s a newer sTools signed with the same certificate, then opens again.
 
 ## How it’s written
+
+<a href="https://ducky8x.github.io/sTools/white-paper.html"><img align="right" width="148" src="https://ducky8x.github.io/sTools/images/white-paper-page-1.png" alt="Read the sTools 1.0.0 white paper"></a>
+
+The [sTools 1.0.0 white paper](https://ducky8x.github.io/sTools/white-paper.html) explains how the app tracks Minecraft windows, decides when a shortcut should fire and runs tools when a game starts. [Try the interactive demos](https://ducky8x.github.io/sTools/#tools) to see each tool in action.
 
 This part is for someone about to read the code: the package first, then the tools one by one, then what they share, the build and the tests. Names in code font are types, files and scripts you can search for.
 
