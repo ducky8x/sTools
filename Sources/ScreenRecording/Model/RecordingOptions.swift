@@ -30,6 +30,12 @@ public enum RecordingFileType: String, Codable, CaseIterable, Sendable {
     public var fileExtension: String { rawValue }
 }
 
+/// Raw keeps the original encoder settings. Both modes write encoded video.
+public enum RecordingMode: String, Codable, CaseIterable, Sendable {
+    case raw
+    case compressed
+}
+
 public enum VideoCodec: String, Codable, CaseIterable, Sendable {
     case h264
     case hevc
@@ -136,6 +142,7 @@ public struct RecordingOptions: SettingsDocument {
     public var outputSize: OutputSize
     public var fileType: RecordingFileType
     public var canvas: CanvasSize
+    public var mode: RecordingMode
     public var codec: VideoCodec
     public var quality: VideoQuality
     public var showCursor: Bool
@@ -152,6 +159,7 @@ public struct RecordingOptions: SettingsDocument {
         outputSize: OutputSize = .native,
         fileType: RecordingFileType = .mp4,
         canvas: CanvasSize = .minecraftDisplay,
+        mode: RecordingMode = .raw,
         codec: VideoCodec = .h264,
         quality: VideoQuality = .automatic,
         showCursor: Bool = true,
@@ -167,6 +175,7 @@ public struct RecordingOptions: SettingsDocument {
         self.outputSize = outputSize
         self.fileType = fileType
         self.canvas = canvas
+        self.mode = mode
         self.codec = codec
         self.quality = quality
         self.showCursor = showCursor
@@ -202,7 +211,7 @@ public struct RecordingOptions: SettingsDocument {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case folderPath, frameRate, outputSize, fileType, canvas, codec, quality, showCursor
+        case folderPath, frameRate, outputSize, fileType, canvas, mode, codec, quality, showCursor
         case askSaveDelete, countdown, split, lowDiskWarningGB, livePreview, minimizedWindowBehavior
     }
 
@@ -215,6 +224,7 @@ public struct RecordingOptions: SettingsDocument {
             outputSize: c.value(.outputSize, d.outputSize),
             fileType: c.value(.fileType, d.fileType),
             canvas: c.value(.canvas, d.canvas),
+            mode: c.value(.mode, d.mode),
             codec: c.value(.codec, d.codec),
             quality: c.value(.quality, d.quality),
             showCursor: c.value(.showCursor, d.showCursor),

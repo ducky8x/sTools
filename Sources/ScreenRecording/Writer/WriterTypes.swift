@@ -27,6 +27,7 @@ public struct WriterConfiguration: Sendable {
     /// Size of the composited frames. Odd sides are rounded down to even.
     public var canvas: PixelSize
     public var frameRate: Int
+    public var mode: RecordingMode
     public var codec: VideoCodec
     public var quality: VideoQuality
     /// Media seconds after which the writer continues in a new file, or nil for one file.
@@ -42,6 +43,7 @@ public struct WriterConfiguration: Sendable {
         baseName: String,
         canvas: PixelSize,
         frameRate: Int = 60,
+        mode: RecordingMode = .raw,
         codec: VideoCodec = .h264,
         quality: VideoQuality = .automatic,
         splitIntervalSeconds: TimeInterval? = nil,
@@ -53,6 +55,7 @@ public struct WriterConfiguration: Sendable {
         self.baseName = baseName
         self.canvas = canvas
         self.frameRate = frameRate
+        self.mode = mode
         self.codec = codec
         self.quality = quality
         self.splitIntervalSeconds = splitIntervalSeconds
@@ -74,6 +77,7 @@ public struct WriterConfiguration: Sendable {
             baseName: baseName,
             canvas: canvas,
             frameRate: options.frameRate.framesPerSecond,
+            mode: options.mode,
             codec: options.codec,
             quality: options.quality,
             splitIntervalSeconds: options.split == .off ? nil : TimeInterval(options.split.minutes * 60),

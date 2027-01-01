@@ -27,9 +27,10 @@ struct RecordingSettingsSection: View {
                         .init(.native, "Native"), .init(.p1440, "1440p"), .init(.p1080, "1080p"),
                     ])
                 }
-                STChoiceRow("File type", showsRule: false) {
+                STChoiceRow("File type") {
                     STSegmented(selection: $controller.options.fileType, options: [.init(.mp4, ".mp4"), .init(.mov, ".mov")])
                 }
+                RecordingStorageRow(options: $controller.options, canvas: controller.canvas)
             }
             .disabled(controller.isLayoutLocked)
 
@@ -49,7 +50,9 @@ struct RecordingSettingsSection: View {
                     STChoiceRow("Codec") {
                         STSegmented(selection: $controller.options.codec, options: [.init(.h264, "H.264"), .init(.hevc, "HEVC")])
                     }
-                    RecordingQualityRow(isManual: manualQuality, percent: qualityPercent)
+                    if controller.options.mode == .raw {
+                        RecordingQualityRow(isManual: manualQuality, percent: qualityPercent)
+                    }
                     STSettingsRow("Show mouse pointer") {
                         STSwitch(isOn: $controller.options.showCursor, label: "Show mouse pointer")
                     }
@@ -88,7 +91,7 @@ struct RecordingSettingsSection: View {
         .confirmationDialog("Reset Screen Recording settings?", isPresented: $isResetConfirming) {
             Button("Reset", role: .destructive) { controller.resetToDefault() }
         } message: {
-            Text("Folder, frame rate, size and the Advanced choices go back to their defaults. Your canvas layout is kept.")
+            Text("Folder, frame rate, size, file type, storage and Advanced settings return to their defaults. Your canvas layout is kept.")
         }
     }
 

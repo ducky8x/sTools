@@ -169,7 +169,8 @@ private func solidFrame(_ size: PixelSize, at seconds: Double) -> VideoFrame {
 
 @Suite("Recording session", .serialized)
 struct RecordingSessionTests {
-    @Test func aRecordingHasEveryFrameAndANamedTrackPerSource() async throws {
+    @Test(arguments: RecordingMode.allCases)
+    func aRecordingHasEveryFrameAndANamedTrackPerSource(mode: RecordingMode) async throws {
         let directory = try WriterFixture.makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let canvas = PixelSize(width: 320, height: 180)
@@ -186,8 +187,7 @@ struct RecordingSessionTests {
 
         let clock = ManualClock(100)
         let driver = ManualTickDriver()
-        var options = RecordingOptions()
-        options.frameRate = .fps30
+        let options = RecordingOptions(frameRate: .fps30, mode: mode)
         let session = try RecordingSession(
             configuration: .init(layout: layout, options: options, canvas: canvas, baseName: "take", directory: directory),
             rig: rig, clock: clock, driver: driver)

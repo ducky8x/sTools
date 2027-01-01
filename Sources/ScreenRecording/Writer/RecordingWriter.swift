@@ -378,13 +378,23 @@ public final class RecordingWriter: @unchecked Sendable {
             AVVideoMaxKeyFrameIntervalKey: configuration.frameRate * 2,
             AVVideoAllowFrameReorderingKey: false,
         ]
-        switch configuration.quality {
-        case .automatic:
-            compression[AVVideoAverageBitRateKey] = automaticBitRate(
-                canvas: canvas, frameRate: configuration.frameRate, codec: configuration.codec)
-        case .manual(let value):
+        switch (configuration.mode, configuration.quality) {
+        case (.compressed, _), (.raw, .automatic):
+            let rate = automaticBitRate(
+                canvas: canvas, frameRate: configuration.frameRate, codec: configuration.codec, mode: configuration.mode)
+            compression[AVVideoAverageBitRateKey] = rate
+            // HEVC can silently skip frames under a hard limit. Keep its average target only.
+            if configuration.mode == .compressed, configuration.codec == .h264,
+               encoderSupports(kVTCompressionPropertyKey_DataRateLimits, codec: configuration.codec,
+                               canvas: canvas, specification: encoderSpecification) {
+                // Allow 20% headroom over a two-second keyframe interval, in bytes.
+                let bytes = Int(Double(rate) * 1.2 * 2 / 8)
+                compression[kVTCompressionPropertyKey_DataRateLimits as String] = [bytes, 2]
+            }
+        case (.raw, .manual(let value)):
             let quality = min(1, max(0, value))
-            if encoderTakesConstantQuality(codec: configuration.codec, canvas: canvas, specification: encoderSpecification) {
+            if encoderSupports(kVTCompressionPropertyKey_Quality, codec: configuration.codec,
+                               canvas: canvas, specification: encoderSpecification) {
                 compression[AVVideoQualityKey] = quality
             } else {
                 compression[AVVideoAverageBitRateKey] = manualBitRate(
@@ -401,21 +411,27 @@ public final class RecordingWriter: @unchecked Sendable {
         ]
     }
 
-    /// Whether the encoder VideoToolbox picks for this codec, size and specification takes a constant quality
-    /// (`kVTCompressionPropertyKey_Quality`, what `AVVideoQualityKey` sets). False when it can't be told.
-    static func encoderTakesConstantQuality(codec: VideoCodec, canvas: PixelSize, specification: [String: Any]) -> Bool {
+    /// Only pass optional properties the selected encoder supports. Unsupported keys can raise an exception.
+    private static func encoderSupports(_ key: CFString, codec: VideoCodec, canvas: PixelSize, specification: [String: Any]) -> Bool {
         var properties: CFDictionary?
         let status = VTCopySupportedPropertyDictionaryForEncoder(
             width: Int32(canvas.width), height: Int32(canvas.height),
             codecType: codec == .hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264,
             encoderSpecification: specification as CFDictionary, encoderIDOut: nil, supportedPropertiesOut: &properties)
         guard status == noErr, let supported = properties as? [String: Any] else { return false }
-        return supported[kVTCompressionPropertyKey_Quality as String] != nil
+        return supported[key as String] != nil
     }
 
     /// Bits per pixel per frame: game footage needs more than talking-head video, HEVC needs about a third less.
-    static func automaticBitRate(canvas: PixelSize, frameRate: Int, codec: VideoCodec) -> Int {
-        bitRate(canvas: canvas, frameRate: frameRate, codec: codec, scale: 1)
+    static func automaticBitRate(canvas: PixelSize, frameRate: Int, codec: VideoCodec, mode: RecordingMode = .raw) -> Int {
+        let original = bitRate(canvas: canvas, frameRate: frameRate, codec: codec, scale: 1)
+        switch mode {
+        case .raw:
+            return original
+        case .compressed:
+            // Limit the target on large Retina canvases, where even a quarter of the original rate adds up quickly.
+            return min(original / 4, codec == .hevc ? 4_000_000 : 5_500_000)
+        }
     }
 
     /// Manual quality as a bit rate, for encoders without a constant quality: 50% is the automatic rate and 100%
